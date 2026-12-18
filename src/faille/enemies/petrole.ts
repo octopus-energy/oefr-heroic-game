@@ -55,6 +55,9 @@ const FLAQUE = {
   slamShots: 8,
 };
 
+/** Height of a tide patch relative to its width: the 3/4 view squashes circles. */
+const TIDE_SQUASH = 0.7;
+
 /** Le Grand Gluant, champion of waves 10 and 20. */
 const GLUANT = {
   hp: 96,
@@ -62,9 +65,10 @@ const GLUANT = {
   /** Below half life it hurries (concepts doc: +35 %). */
   enragedSpeed: 1.35,
   bombEvery: [4200, 3000],
-  bombs: 3,
-  bombRadius: 24,
-  bombFlight: 1000,
+  bombs: 2,
+  bombRadius: 20,
+  /** Flight time, also the telegraph countdown the player reads to dodge. */
+  bombFlight: 1500,
   bombPuddleMs: 14_000,
   /** Absorption: drinks the tar zones in reach to heal. */
   absorbEvery: 9000,
@@ -77,7 +81,16 @@ const GLUANT = {
   tideFirst: 8000,
   tideEvery: [17_000, 13_000],
   tideMs: 5200,
-  tideHurtEvery: 900,
+  /** Patches of tar the tide floods, in a ring around the player. */
+  tidePatches: 5,
+  /** Horizontal radius of a patch, in pixels (its warning ellipse has the same size). */
+  tideRadius: 60,
+  /** Ring around the player (feet) where patches land: the inner edge leaves room to dodge. */
+  tideMinDist: 60,
+  tideMaxDist: 160,
+  /** Warning before the flood lands: time to reach an islet or leave the zone. */
+  tideWarnMs: 1500,
+  tideHurtEvery: 1500,
   /** Tar puddles the tide leaves behind as it recedes. */
   tideLeftovers: 2,
 };
@@ -342,7 +355,13 @@ function split(f: Faille, e: Enemy): void {
   e.invulnerable = true;
   (e.body as Phaser.Physics.Arcade.Body).enable = false;
   e.play("grosse-flaque-split");
-  f.scene.tweens.add({ targets: e, scaleY: 0.35, alpha: 0.6, delay: 250, duration: 300 });
+  f.scene.tweens.add({
+    targets: e,
+    scaleY: 0.35,
+    alpha: 0.6,
+    delay: 250,
+    duration: 300,
+  });
   f.shake(160, 0.005);
   f.fx.drops.explode(12, e.x, e.y);
   // the ring closes as the pieces are due back
@@ -373,7 +392,13 @@ function reform(f: Faille, e: Enemy): void {
   e.vars.nextSplit = f.time.now + FLAQUE.splitCooldown;
   e.vars.nextSlam = f.time.now + 2000;
   f.scene.tweens.killTweensOf(e);
-  f.scene.tweens.add({ targets: e, scaleY: 1, alpha: 1, duration: 300, ease: "Back.easeOut" });
+  f.scene.tweens.add({
+    targets: e,
+    scaleY: 1,
+    alpha: 1,
+    duration: 300,
+    ease: "Back.easeOut",
+  });
   e.play("grosse-flaque-move");
   f.fx.drops.explode(10, e.x, e.y);
   if (e.vars.back) f.banner("La Grosse Flaque se reforme !", 1000);
@@ -517,7 +542,7 @@ function bombs(f: Faille, e: Enemy, enraged: boolean): void {
       // the first bomb on Constantine, the others around him or on the Graine
       const a = Math.random() * Math.PI * 2;
       const d = i === 0 ? 0 : Phaser.Math.Between(45, 110);
-      const onSeed = i === n - 1 && n > 3;
+      const onSeed = i === n - 1 && n > 2;
       const tx = Phaser.Math.Clamp(
         (onSeed ? f.lightSeed.x : p.x) + Math.cos(a) * d,
         b.left + 12,
@@ -565,7 +590,12 @@ export function tarPuddle(f: Faille, x: number, y: number, scale: number, ms: nu
       .setScale(scale * 0.3)
       .play("goudron-puddle"),
   );
-  f.scene.tweens.add({ targets: s, scale, duration: 220, ease: "Back.easeOut" });
+  f.scene.tweens.add({
+    targets: s,
+    scale,
+    duration: 220,
+    ease: "Back.easeOut",
+  });
   f.scene.tweens.add({ targets: s, alpha: 0, delay: ms - 800, duration: 800 });
   return f.addZone({
     kind: "tar",
@@ -635,32 +665,32 @@ function absorb(f: Faille, e: Enemy): void {
   });
 }
 
-/** Marée noire: tar floods half of the arena; only the islets stay dry. */
+/** One flooded patch of the tide (ellipse, like its warning). */
+interface TidePatch {
+  x: number;
+  y: number;
+}
+
+/** Marée noire: tar floods a few patches in a ring around the player; the islets stay dry. */
 function tide(f: Faille, e: Enemy, enraged: boolean): void {
   const scene = f.scene;
   const now = f.time.now;
   const [calm, angry] = GLUANT.tideEvery;
   e.vars.nextTide = now + (enraged ? angry! : calm!);
   e.vars.nextBomb = Math.max(e.vars.nextBomb ?? 0, now + 2600);
-  e.vars.busyUntil = now + 1500;
+  e.vars.busyUntil = now + GLUANT.tideWarnMs + 500;
   e.play("grand-gluant-tide").chain("grand-gluant-move");
-  const b = f.arena.floor;
-  const left = f.player.x < b.centerX;
-  const half = new Phaser.Geom.Rectangle(
-    left ? b.left : b.centerX,
-    b.top - 8,
-    b.width / 2,
-    b.height + 8,
-  );
-  f.banner("Marée noire !\nRéfugie-toi sur un îlot !", 1600);
-  f.telegraph(
-    { x: half.centerX, y: half.top, x2: half.centerX, y2: half.bottom, w: half.width },
-    1000,
-    0x8f80ff,
-  );
+  const patches = pickTidePatches(f);
+  const rx = GLUANT.tideRadius;
+  const ry = rx * TIDE_SQUASH;
+  const inPatch = (px: number, py: number) =>
+    patches.some((t) => ((px - t.x) / rx) ** 2 + ((py - t.y) / ry) ** 2 < 1);
+  f.banner("Marée noire !\nÉvite les flaques ou réfugie-toi sur un îlot !", 1600);
+  // one warning per patch, exactly where it will flood
+  for (const t of patches) f.telegraph({ x: t.x, y: t.y, r: rx }, GLUANT.tideWarnMs, 0x8f80ff);
   // the islets glow green: the safe ground
   const safe = scene.add.graphics().setDepth(2.6).setBlendMode(Phaser.BlendModes.ADD);
-  const islets = MARSH_ISLETS.filter((i) => half.contains(i.x, i.y));
+  const islets = MARSH_ISLETS.filter((i) => inPatch(i.x, i.y));
   const drawSafe = (a: number) => {
     safe.clear();
     for (const i of islets) {
@@ -677,10 +707,10 @@ function tide(f: Faille, e: Enemy, enraged: boolean): void {
     onUpdate: (tw) => drawSafe(tw.getValue() ?? 1),
   });
 
-  f.time.delayedCall(1000, () => {
+  f.time.delayedCall(GLUANT.tideWarnMs, () => {
     f.shake(400, 0.01);
     f.screenFlash([0.3, 0.15, 0.45], 0.45, 600);
-    const flood = floodVisual(f, half);
+    const flood = floodVisual(f, patches);
     let nextHurt = 0;
     const tick = f.time.addEvent({
       delay: 100,
@@ -688,7 +718,7 @@ function tide(f: Faille, e: Enemy, enraged: boolean): void {
       callback: () => {
         const p = f.player;
         const feetY = p.y + 10;
-        if (!half.contains(p.x, feetY) || onIslet(p.x, feetY)) return;
+        if (!inPatch(p.x, feetY) || onIslet(p.x, feetY)) return;
         f.slowPlayer(0.45, 150);
         if (f.time.now > nextHurt) {
           nextHurt = f.time.now + GLUANT.tideHurtEvery;
@@ -703,52 +733,70 @@ function tide(f: Faille, e: Enemy, enraged: boolean): void {
       safe.destroy();
       flood.recede();
       // the receding tide leaves fresh puddles behind
-      for (let i = 0; i < GLUANT.tideLeftovers; i++) {
-        const x = Phaser.Math.Between(half.left + 30, half.right - 30);
-        const y = Phaser.Math.Between(half.top + 30, half.bottom - 20);
-        if (f.arena.isOpen(x, y) && !onIslet(x, y)) tarPuddle(f, x, y, 1, GLUANT.bombPuddleMs);
-      }
+      for (const t of patches.slice(0, GLUANT.tideLeftovers))
+        tarPuddle(f, t.x, t.y, 1, GLUANT.bombPuddleMs);
     });
   });
 }
 
-/** The black tide over `half`: shader blobs that swell, hold, then shrink away. */
-function floodVisual(f: Faille, half: Phaser.Geom.Rectangle): { recede(): void } {
+/** Random patch centres in a ring around the player: close enough to matter, far enough to dodge. */
+function pickTidePatches(f: Faille): TidePatch[] {
+  const b = f.arena.floor;
+  const r = GLUANT.tideRadius;
+  const p = f.player;
+  const patches: TidePatch[] = [];
+  for (let tries = 0; tries < 120 && patches.length < GLUANT.tidePatches; tries++) {
+    const a = Math.random() * Math.PI * 2;
+    // sqrt keeps the ring evenly filled instead of crowding its inner edge
+    const d = Math.sqrt(Phaser.Math.FloatBetween(GLUANT.tideMinDist ** 2, GLUANT.tideMaxDist ** 2));
+    const x = p.x + Math.cos(a) * d;
+    const y = p.y + 10 + Math.sin(a) * d * TIDE_SQUASH;
+    if (x < b.left + r * 0.5 || x > b.right - r * 0.5) continue;
+    if (y < b.top + r * 0.4 || y > b.bottom - r * 0.4) continue;
+    if (!f.arena.isOpen(x, y) || onIslet(x, y)) continue;
+    if (patches.some((t) => Phaser.Math.Distance.Between(t.x, t.y, x, y) < r * 1.6)) continue;
+    patches.push({ x, y });
+  }
+  return patches;
+}
+
+/** The black tide over each patch: shader blobs that swell, hold, then shrink away. */
+function floodVisual(f: Faille, patches: TidePatch[]): { recede(): void } {
   const scene = f.scene;
-  const cols = 3;
-  const rows = 3;
-  const w = (half.width / cols) * 1.5;
-  const h = (half.height / rows) * 1.5;
+  // a little bigger than the hurt ellipse, so the blob edge fades inside the warning
+  const w = GLUANT.tideRadius * 2 * 1.1;
+  const h = w * TIDE_SQUASH * 1.1;
   const parts: (Phaser.GameObjects.Shader | Phaser.GameObjects.Graphics)[] = [];
-  for (let c = 0; c < cols; c++)
-    for (let r = 0; r < rows; r++) {
-      const x = half.left + (c + 0.5) * (half.width / cols);
-      const y = half.top + (r + 0.5) * (half.height / rows);
-      let o: Phaser.GameObjects.Shader | Phaser.GameObjects.Graphics;
-      if (f.webgl) o = addTarPool(scene, x, y, w, h, c * 3.7 + r * 1.3);
-      else {
-        o = scene.add
-          .graphics({ x, y })
-          .fillStyle(0x130c1f, 0.85)
-          .fillEllipse(0, 0, w * 0.9, h * 0.9);
-      }
-      o.setDepth(1.6).setScale(0.1);
-      scene.tweens.add({
-        targets: o,
-        scale: 1,
-        duration: 500,
-        delay: (c + r) * 60,
-        ease: "Quad.easeOut",
-      });
-      parts.push(o);
-    }
+  patches.forEach((t, i) => {
+    let o: Phaser.GameObjects.Shader | Phaser.GameObjects.Graphics;
+    if (f.webgl) o = addTarPool(scene, t.x, t.y, w, h, i * 3.7);
+    else
+      o = scene.add
+        .graphics({ x: t.x, y: t.y })
+        .fillStyle(0x130c1f, 0.85)
+        .fillEllipse(0, 0, w * 0.9, h * 0.9);
+    o.setDepth(1.6).setScale(0.1);
+    scene.tweens.add({
+      targets: o,
+      scale: 1,
+      duration: 500,
+      delay: i * 60,
+      ease: "Quad.easeOut",
+    });
+    parts.push(o);
+  });
   // waves of drops splashing over the flood
   const splash = f.time.addEvent({
     delay: 90,
     loop: true,
     callback: () => {
-      const p = half.getRandomPoint();
-      if (!onIslet(p.x, p.y)) f.fx.drops.explode(1, p.x, p.y);
+      const t = Phaser.Utils.Array.GetRandom(patches);
+      if (!t) return;
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.sqrt(Math.random());
+      const x = t.x + Math.cos(a) * d * GLUANT.tideRadius;
+      const y = t.y + Math.sin(a) * d * GLUANT.tideRadius * TIDE_SQUASH;
+      if (!onIslet(x, y)) f.fx.drops.explode(1, x, y);
     },
   });
   return {
@@ -802,7 +850,12 @@ export function dropTrail(f: Faille, x: number, y: number, scale = 1): void {
     until: f.time.now + TRAIL_MS,
     obj: t,
   });
-  f.scene.tweens.add({ targets: t, alpha: 0, delay: TRAIL_MS - 900, duration: 900 });
+  f.scene.tweens.add({
+    targets: t,
+    alpha: 0,
+    delay: TRAIL_MS - 900,
+    duration: 900,
+  });
 }
 
 function releaseMud(f: Faille, e: Enemy): void {
@@ -912,8 +965,18 @@ function splatMud(f: Faille, x: number, y: number): void {
     until: f.time.now + PUDDLE_MS,
     obj: puddle,
   });
-  scene.tweens.add({ targets: puddle, scale: 1, duration: 180, ease: "Back.easeOut" });
-  scene.tweens.add({ targets: puddle, alpha: 0, delay: PUDDLE_MS - 900, duration: 900 });
+  scene.tweens.add({
+    targets: puddle,
+    scale: 1,
+    duration: 180,
+    ease: "Back.easeOut",
+  });
+  scene.tweens.add({
+    targets: puddle,
+    alpha: 0,
+    delay: PUDDLE_MS - 900,
+    duration: 900,
+  });
 
   // A direct hit leaves Constantine englué for a moment
   const p = f.player;
