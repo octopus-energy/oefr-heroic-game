@@ -1,3 +1,5 @@
+import "./landing-i18n";
+
 // The floating Play button only appears once both in-page Play buttons are out of view.
 const float = document.getElementById("float-play");
 const anchors = ["cta-hero", "cta-bottom"]
@@ -50,7 +52,7 @@ function openGame(href: string): void {
   stage.className = "play-stage";
   const frame = document.createElement("iframe");
   frame.src = href;
-  frame.title = "Constantine et le Sanctuaire Vivant";
+  frame.title = document.title;
   frame.allow = "fullscreen; autoplay; screen-wake-lock";
   stage.append(frame);
   document.body.append(stage);

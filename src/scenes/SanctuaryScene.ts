@@ -14,7 +14,8 @@ import {
   WAVES_PER_TERRITORY,
   type TerritoryId,
 } from "../territories";
-import { HINT_FONT, UI_FONT } from "../ui";
+import { tr } from "../i18n";
+import { addLangToggle, HINT_FONT, UI_FONT } from "../ui";
 import type { TouchBinding, TouchScene } from "./TouchScene";
 
 // Le Sanctuaire: the village around l'Arbre-Mère, in 3/4 view like the Faille
@@ -194,21 +195,17 @@ export class SanctuaryScene extends Phaser.Scene {
     this.touch = this.scene.get("Touch") as TouchScene;
     this.scene.bringToTop("Touch");
     const touchBinding: TouchBinding = {
-      swapLabel: "Faille Noire",
+      swapLabel: tr("swapMap"),
       aim: false,
       onSwap: () => this.scene.start("Map"),
     };
     this.touch.bind(touchBinding);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.touch.unbind(touchBinding));
 
-    this.add.text(8, 6, "Le Sanctuaire", UI_FONT).setScrollFactor(0).setDepth(10_000);
+    this.add.text(8, 6, tr("sanctuaryTitle"), UI_FONT).setScrollFactor(0).setDepth(10_000);
+    addLangToggle(this, 8, 20);
     this.hint = this.add
-      .text(
-        0,
-        0,
-        "WASD/ZQSD : bouger · Brèche : entrer dans un territoire · T : Arbre-Mère · TAB : carte",
-        HINT_FONT,
-      )
+      .text(0, 0, tr("sanctuaryHint"), HINT_FONT)
       .setOrigin(1, 1)
       .setScrollFactor(0)
       .setDepth(10_000);
@@ -636,11 +633,13 @@ export class SanctuaryScene extends Phaser.Scene {
   private riftState(id: TerritoryId, open: boolean): string {
     if (!open) {
       const prev = TERRITORY_ORDER[TERRITORY_ORDER.indexOf(id) - 1];
-      return prev ? `Scellée : libère d'abord ${TERRITORIES[prev].name}` : "Scellée";
+      return prev ? tr("sealedAfter", { name: TERRITORIES[prev].name }) : tr("sealed");
     }
-    if (this.save.liberated.includes(id)) return "Libéré ✓";
+    if (this.save.liberated.includes(id)) return tr("freed");
     const palier = this.save.palier[id] ?? 0;
-    return palier ? `Reprise vague ${palier + 1}/${WAVES_PER_TERRITORY}` : "À reconquérir";
+    return palier
+      ? tr("resumeWave", { wave: palier + 1, waves: WAVES_PER_TERRITORY })
+      : tr("reconquer");
   }
 
   /** A liberation opened this Brèche: Mère Nature's brambles part as Constantine arrives. */

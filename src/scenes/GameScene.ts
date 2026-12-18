@@ -19,6 +19,7 @@ import {
   type WaveSpec,
 } from "../faille/types";
 import { trapLevel } from "../faille/waves";
+import { tr, type TextKey } from "../i18n";
 import { addCameraFx, isWebGL, lit } from "../fx/render";
 import type { GradeFilter } from "../fx/shaders";
 import { Shadows } from "../fx/shadows";
@@ -94,10 +95,10 @@ const TERRITORY_HP = 0.35;
 const REINFORCED_HP = 1.5;
 const ELITE_HP = 2.2;
 const ORDERS: TeamOrder[] = ["suis", "protege", "attaque"];
-const ORDER_LABEL: Record<TeamOrder, string> = {
-  suis: "Suis-moi",
-  protege: "Protège la Graine",
-  attaque: "Attaque",
+const ORDER_LABEL: Record<TeamOrder, TextKey> = {
+  suis: "orderFollow",
+  protege: "orderProtect",
+  attaque: "orderAttack",
 };
 // Arm keys: the digit row (Phaser reads key codes, so AZERTY's & é " ' ( - work too)
 const TOOL_KEYS = ["ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX"];
@@ -257,7 +258,7 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.fadeIn(600, 16, 0, 48);
     this.hud.showBanner(
       firstWave > 1
-        ? `${this.meta.name}\nReprise à la vague ${firstWave}`
+        ? tr("resumeAt", { name: this.meta.name, wave: firstWave })
         : `${this.meta.name}\n« ${this.meta.intro} »`,
       2400,
     );
@@ -633,7 +634,7 @@ export class GameScene extends Phaser.Scene {
     this.touch = this.scene.get("Touch") as TouchScene;
     this.scene.bringToTop("Touch");
     const binding: TouchBinding = {
-      swapLabel: "Sanctuaire",
+      swapLabel: tr("swapSanctuary"),
       aim: true,
       onSwap: () => this.leave(),
       // a short grace period, so the thumb still on the sticks doesn't restart at once
@@ -765,11 +766,11 @@ export class GameScene extends Phaser.Scene {
     const boss = this.spawnQueue.map((k) => ENEMIES[k]).find((d) => d.rank);
     const line =
       this.wave === WAVES_PER_TERRITORY
-        ? "Vague de libération !"
+        ? tr("lastWave")
         : boss
           ? `${boss.name} !`
           : (this.spec.banner ?? "");
-    this.hud.showBanner(`Vague ${this.wave}${line ? `\n${line}` : ""}`);
+    this.hud.showBanner(`${tr("wave", { wave: this.wave })}${line ? `\n${line}` : ""}`);
     this.sfx("wave-start");
     this.bus.emit(FAILLE_EVENTS.WAVE, this.wave);
   }
@@ -790,13 +791,13 @@ export class GameScene extends Phaser.Scene {
       this.choosing = true;
       this.sfx("palier");
       this.hud.showChoice(
-        `Palier ! Vague ${this.wave} purifiée.`,
-        ["Continuer (Entrée)", "Rentrer au Sanctuaire (Échap)"],
+        tr("palier", { wave: this.wave }),
+        [tr("palierGoOn"), tr("palierGoHome")],
         (i) => this.choosePalier(i === 0),
       );
       return;
     }
-    this.hud.showBanner(`Vague ${this.wave} purifiée !`, 1500);
+    this.hud.showBanner(tr("waveCleared", { wave: this.wave }), 1500);
     this.sfx("wave-cleared");
     this.time.delayedCall(WAVE_PAUSE, () => this.startWave());
   }
@@ -829,7 +830,7 @@ export class GameScene extends Phaser.Scene {
     const unlocks = first && next ? TERRITORIES[next] : null;
     const tools = unlocks?.tools.map((t) => TOOLS[t].name).join(", ");
     this.hud.showBanner(
-      `${this.meta.name} libéré !${unlocks ? `\nNouveau territoire : ${unlocks.name}\nNouveaux bras : ${tools}` : ""}`,
+      `${tr("liberated", { name: this.meta.name })}${unlocks ? `\n${tr("unlocks", { name: unlocks.name, tools: tools ?? "" })}` : ""}`,
       0,
     );
     this.time.delayedCall(5000, () => {
@@ -1014,10 +1015,10 @@ export class GameScene extends Phaser.Scene {
       seedMax: SEED_MAX,
       loot: this.loot,
       buffs: [
-        now < this.rayonUntil ? "Rayon" : "",
-        now < this.briseUntil ? "Brise" : "",
-        now < this.shieldUntil ? "Protégé" : "",
-        now < this.invertUntil ? "Commandes inversées !" : "",
+        now < this.rayonUntil ? tr("buffRayon") : "",
+        now < this.briseUntil ? tr("buffBrise") : "",
+        now < this.shieldUntil ? tr("buffShield") : "",
+        now < this.invertUntil ? tr("buffInverted") : "",
         ...this.statuses.values(),
       ].filter(Boolean),
       tools: TOOL_ORDER.map((id, i) => ({
@@ -1028,7 +1029,7 @@ export class GameScene extends Phaser.Scene {
         ready: this.toolCharge(id),
       })),
       assault: this.assault / ASSAULT_MAX,
-      order: this.team.getLength() ? ORDER_LABEL[this.order] : null,
+      order: this.team.getLength() ? tr(ORDER_LABEL[this.order]) : null,
       boss: boss ? { name: boss.def.name, hp: boss.hp, hpMax: boss.hpMax } : null,
       touch: this.touch.active,
     };
@@ -1353,7 +1354,7 @@ export class GameScene extends Phaser.Scene {
   private cycleOrder(): void {
     if (!this.team.getLength()) return;
     this.order = ORDERS[(ORDERS.indexOf(this.order) + 1) % ORDERS.length]!;
-    this.hud.showBanner(`Consigne : ${ORDER_LABEL[this.order]}`, 1000);
+    this.hud.showBanner(tr("hudOrder", { order: tr(ORDER_LABEL[this.order]) }), 1000);
     this.sfx("order");
     // the first companion answers
     const c = this.faille.companions()[0];
@@ -1375,7 +1376,7 @@ export class GameScene extends Phaser.Scene {
     this.screenFlash([1, 0.95, 0.6], 0.45, 600);
     this.cameras.main.shake(300, 0.008);
     this.fx.leaves.explode(30, p.x, p.y);
-    this.hud.showBanner("Assaut d'équipe !", 1200);
+    this.hud.showBanner(tr("assault"), 1200);
     this.sfx("assault");
   }
 
@@ -1575,7 +1576,7 @@ export class GameScene extends Phaser.Scene {
       duration: 80,
       onComplete: () => this.player.setAlpha(1),
     });
-    if (this.hp === 0) this.gameOver("Constantine est à bout de forces...");
+    if (this.hp === 0) this.gameOver(tr("playerDown"));
   }
 
   private damageSeed(dmg: number): void {
@@ -1589,7 +1590,7 @@ export class GameScene extends Phaser.Scene {
       this.lightSeed.clearTint();
       this.seedLight?.setColor(0xffd27a);
     });
-    if (this.seedHp === 0) this.gameOver("La Graine-Lumière s'est éteinte...");
+    if (this.seedHp === 0) this.gameOver(tr("seedOut"));
   }
 
   private gameOver(msg: string): void {
@@ -1608,7 +1609,7 @@ export class GameScene extends Phaser.Scene {
     }
     const palier = this.save.palier[this.tid] ?? 0;
     this.hud.showBanner(
-      `${msg}\nOn garde 50 % du butin.\n${this.touch.active ? "Touche l'écran" : "R"} : reprendre à la vague ${palier + 1}`,
+      tr("gameOver", { msg, key: this.touch.active ? tr("tapScreen") : "R", wave: palier + 1 }),
       0,
     );
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.anims.resumeAll());
@@ -1676,11 +1677,11 @@ export class GameScene extends Phaser.Scene {
     this.sfx(PICKUP_SFX[kind]);
     const now = this.time.now;
     const label: Record<PickupKind, string> = {
-      seve: "+1 Sève",
-      eclat: "+1 Éclat purifié",
-      rosee: "Rosée : soins !",
-      rayon: "Rayon : dégâts x2 !",
-      brise: "Brise : vitesse !",
+      seve: tr("pickSeve"),
+      eclat: tr("pickEclat"),
+      rosee: tr("pickRosee"),
+      rayon: tr("pickRayon"),
+      brise: tr("pickBrise"),
     };
     if (kind === "rosee") {
       this.hp = Math.min(PLAYER_MAX, this.hp + 2);

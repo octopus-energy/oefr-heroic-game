@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import type { PickupKind } from "../sprites";
 import { onResize } from "../layout";
 import { cycleVolume, playSfx, soundPrefs } from "../sfx";
+import { tr } from "../i18n";
 import type { ToolId } from "../territories";
 import { HINT_FONT, UI_FONT } from "../ui";
 
@@ -90,14 +91,7 @@ export class HudScene extends Phaser.Scene {
       })
       .setOrigin(0.5)
       .setAlpha(0);
-    this.hint = this.add
-      .text(
-        0,
-        0,
-        "ZQSD : bouger · clic : tirer · 1-6 : outils · Espace : assaut · C : consigne · M : son · TAB : Sanctuaire",
-        HINT_FONT,
-      )
-      .setOrigin(1, 1);
+    this.hint = this.add.text(0, 0, tr("hudHint"), HINT_FONT).setOrigin(1, 1);
     onResize(this, () => {
       this.soundRect.setTo(SOUND_BUTTON.x, SOUND_BUTTON.y, SOUND_BUTTON.w, SOUND_BUTTON.h);
       sound.setPosition(this.soundRect.x, this.soundRect.y);
@@ -211,10 +205,16 @@ export class HudScene extends Phaser.Scene {
     const { width, height } = this.scale;
     this.hint.setVisible(!s.touch);
     this.text.setText(
-      `${s.territory} · Vague ${s.wave}/${s.waves}   Sève ${s.loot.seve}   Éclats ${s.loot.eclat}`,
+      tr("hudLine", {
+        territory: s.territory,
+        wave: s.wave,
+        waves: s.waves,
+        seve: s.loot.seve,
+        eclat: s.loot.eclat,
+      }),
     );
     this.status.setText(s.buffs.join("  "));
-    this.orderText.setText(s.order ? `Consigne : ${s.order}` : "");
+    this.orderText.setText(s.order ? tr("hudOrder", { order: s.order }) : "");
 
     const g = this.bars.clear();
     // Constantine: pink pips (Coral mascot colour), with a bevel
@@ -272,7 +272,7 @@ export class HudScene extends Phaser.Scene {
       this.icons[i]!.setPosition(x + (SLOT - 2) / 2, ty + (SLOT - 2) / 2).setAlpha(
         t && t.ready < 1 ? 0.45 : 1,
       );
-      this.keys[i]!.setPosition(x + 1, ty - 1).setText(t ? String(t.key) : "clic");
+      this.keys[i]!.setPosition(x + 1, ty - 1).setText(t ? String(t.key) : tr("hudClick"));
     });
     if (!s.touch) {
       const ax = tx;

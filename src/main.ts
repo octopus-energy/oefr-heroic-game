@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { tr } from "./i18n";
 import { BootScene } from "./scenes/BootScene";
 import { GameScene } from "./scenes/GameScene";
 import { HudScene } from "./scenes/HudScene";
@@ -33,6 +34,10 @@ const config: Phaser.Types.Core.GameConfig = {
   input: { activePointers: 3 },
   scene: [BootScene, MapScene, GameScene, SanctuaryScene, HudScene, TouchScene],
 };
+
+// the page itself is French; the language switch only reaches it through code
+const rotate = document.getElementById("rotate");
+if (rotate) rotate.textContent = tr("rotate");
 
 const game = new Phaser.Game(config);
 // dev only: lets browser tests reach the game (sounds playing, scenes)

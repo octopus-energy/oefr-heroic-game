@@ -59,6 +59,8 @@ This project uses **Phaser 4**, not Phaser 3. Many Phaser 3 APIs (`preFX`, `post
 - Keep tuning data (enemy stats, layouts, colours) in typed constant tables at the top of a file, with a short comment for each.
 - Comments explain why, or describe the game design, not what the next line does.
 - Game text is in French, with the setting's names (Constantine, Graine-Lumière, Sève, ...). Code and comments are in English.
+- Interface text goes through `tr(key, vars)` from `src/i18n.ts` (French and English tables; the choice is saved and shared with the landing page). The setting's names stay French in both. Story text (monster fiches, boss banners, territory intros) is French only for now.
+- On the landing page, mark translatable elements with `data-i18n` (or `data-i18n-alt` / `data-i18n-content`) and add the English to `src/landing-i18n.ts`, keyed by the French text. Dev builds warn in the console about a missing translation.
 - Use seeded randomness (`Phaser.Math.RandomDataGenerator` with a fixed seed) for level dressing, so layouts stay stable between runs.
 - Don't leave dead code, unused exports or unused assets behind. When removing a sheet or frame, update the generator and `src/sprites.ts` together.
 - Run `pnpm check` before calling a change done. For visual changes, also look at the running game.

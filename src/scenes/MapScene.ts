@@ -11,7 +11,8 @@ import {
   WAVES_PER_TERRITORY,
   type TerritoryId,
 } from "../territories";
-import { HINT_FONT, UI_FONT } from "../ui";
+import { tr } from "../i18n";
+import { addLangToggle, HINT_FONT, UI_FONT } from "../ui";
 import type { TouchBinding, TouchScene } from "./TouchScene";
 
 // The map of the Faille Noire: the four territories along the rift, in the
@@ -67,21 +68,17 @@ export class MapScene extends Phaser.Scene {
     });
 
     const title = this.add
-      .text(0, 22, "La Faille Noire", { ...UI_FONT, fontSize: "18px" })
+      .text(0, 22, tr("mapTitle"), { ...UI_FONT, fontSize: "18px" })
       .setOrigin(0.5);
     const loot = this.add
-      .text(
-        0,
-        44,
-        `Butin au Sanctuaire : ${this.save.seve} Sève · ${this.save.eclat} Éclats purifiés`,
-        { ...HINT_FONT, color: "#FFD23F" },
-      )
+      .text(0, 44, tr("mapLoot", { seve: this.save.seve, eclat: this.save.eclat }), {
+        ...HINT_FONT,
+        color: "#FFD23F",
+      })
       .setOrigin(0.5);
     TERRITORY_ORDER.forEach((t) => this.addCard(t));
     this.frame = this.add.graphics();
-    const hint = this.add
-      .text(0, 0, "← → : choisir · Entrée : entrer dans la Faille · TAB : Sanctuaire", HINT_FONT)
-      .setOrigin(1, 1);
+    const hint = this.add.text(0, 0, tr("mapHint"), HINT_FONT).setOrigin(1, 1);
     const total = TERRITORY_ORDER.length * CARD.w + (TERRITORY_ORDER.length - 1) * CARD.gap;
     onResize(this, () => {
       const { width, height } = this.scale;
@@ -106,12 +103,13 @@ export class MapScene extends Phaser.Scene {
     const touch = this.scene.get("Touch") as TouchScene;
     this.scene.bringToTop("Touch");
     const binding: TouchBinding = {
-      swapLabel: "Sanctuaire",
+      swapLabel: tr("swapSanctuary"),
       aim: false,
       onSwap: () => this.scene.start("Sanctuary"),
     };
     touch.bind(binding);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => touch.unbind(binding));
+    addLangToggle(this, 8, 6);
     this.cameras.main.fadeIn(500, 16, 0, 48);
   }
 
@@ -154,12 +152,12 @@ export class MapScene extends Phaser.Scene {
     );
     const palier = this.save.palier[t] ?? 0;
     const state = !open
-      ? "Verrouillé"
+      ? tr("locked")
       : freed
-        ? "Libéré ✓"
+        ? tr("freed")
         : palier
-          ? `Reprise vague ${palier + 1}/${WAVES_PER_TERRITORY}`
-          : "À reconquérir";
+          ? tr("resumeWave", { wave: palier + 1, waves: WAVES_PER_TERRITORY })
+          : tr("reconquer");
     c.add(
       this.add
         .text(CARD.w / 2, CARD.h - 13, state, {

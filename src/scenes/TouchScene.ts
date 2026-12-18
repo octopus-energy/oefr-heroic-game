@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { tr } from "../i18n";
 import { HINT_FONT } from "../ui";
 
 // Twin-stick layout, in game pixels (the 640x360 canvas, scaled up on a phone).
@@ -245,7 +246,7 @@ export class TouchScene extends Phaser.Scene {
     this.drawStick(g, this.moveStick, 0xf0ffff);
     if (this.binding?.aim) this.drawStick(g, this.aimStick, this.firing ? 0xffd23f : 0xf0ffff);
 
-    this.fullText.setText(this.scale.isFullscreen ? "Quitter" : "Plein écran");
+    this.fullText.setText(tr(this.scale.isFullscreen ? "exitFullscreen" : "fullscreen"));
     for (const slot of full ? [SWAP_SLOT, FULL_SLOT] : [SWAP_SLOT]) {
       const r = this.buttonRect(slot);
       g.fillStyle(0x100030, 0.6).fillRoundedRect(r.x, r.y, r.width, r.height, 4);

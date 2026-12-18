@@ -236,6 +236,35 @@ img.px,
   white-space: nowrap;
 }
 
+/* Language switch, two arm-slot keys: the picked one lit gold */
+.lang {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.lang button {
+  padding: 2px 10px;
+  background: var(--ink);
+  color: var(--lilac);
+  border: 2px solid var(--rim);
+  clip-path: var(--notch);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 24px;
+  cursor: pointer;
+}
+
+.lang button:hover {
+  color: var(--ice);
+  border-color: var(--pink);
+}
+
+.lang button[aria-pressed="true"] {
+  color: var(--sun);
+  border-color: var(--sun);
+}
+
 /* The gold button of a ready arm slot */
 .btn {
   display: inline-flex;
@@ -501,7 +530,7 @@ img.px,
   flex: 1;
 }
 
-.trap {
+.mood {
   color: var(--pink-light);
 }
 
