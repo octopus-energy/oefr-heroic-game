@@ -22,8 +22,11 @@ const repeat = (kind: EnemyKind, n: number): EnemyKind[] => Array.from({ length:
 const mixed = (kinds: EnemyKind[], total: number): EnemyKind[] =>
   Array.from({ length: total }, (_, i) => kinds[i % kinds.length]!);
 
-/** How many monsters a wave sends, before bosses. */
-const count = (w: number): number => Math.round(5 + 1.2 * w);
+/**
+ * How many monsters a wave sends, before bosses: 5 on the first wave, 4 escorting
+ * the mini-boss and the champion, 18 behind the champion for the liberation.
+ */
+const count = (w: number): number => Math.round(4 + 0.7 * w);
 
 /**
  * The scenario's 20-wave order, kept as three beats: a base crowd, the champion,
@@ -44,11 +47,12 @@ export function standardWave(wave: number, p: FamilyPlan): WaveSpec {
   } else if (w <= 9) {
     const extra = p.previous.length ? mixed(p.previous, 1 + Math.floor((w - 6) / 2)) : [];
     spawns = [...mixed([p.base, p.second], n - extra.length), ...extra];
-  } else if (w === 10) spawns = [...repeat(p.base, Math.round(n / 3)), p.champion];
+  } else if (w === 10) spawns = [...repeat(p.base, Math.round(n / 3)), p.mini, p.champion];
   else if (w <= 14) spawns = mixed([p.base, p.second], n);
   else if (w <= 19) spawns = mixed([p.base, p.second, ...p.previous], n);
-  // wave 20, the liberation: every monster of the territory at once
-  else spawns = [...mixed([p.base, p.second, ...p.previous], n), p.mini, p.champion];
+  // wave 20, the liberation: every monster of the territory at once, led by the
+  // champion alone (the mini-boss already fell on wave 2)
+  else spawns = [...mixed([p.base, p.second, ...p.previous], n), p.champion];
   // bosses come last, the others are shuffled in front of them
   const bosses = spawns.filter((k) => k === p.mini || k === p.champion);
   const rest = Phaser.Utils.Array.Shuffle(spawns.filter((k) => !bosses.includes(k)));
