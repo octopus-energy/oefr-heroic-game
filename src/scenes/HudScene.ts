@@ -58,6 +58,10 @@ export class HudScene extends Phaser.Scene {
   /** False until create() has run: Game calls in right after launching, before it does. */
   private ready = false;
   private soundRect = new Phaser.Geom.Rectangle();
+  private crosshair!: Phaser.GameObjects.Image;
+  /** The crosshair replaces the system cursor (desktop, no dialog open). */
+  private aiming = false;
+  private pointerIn = true;
 
   constructor() {
     super("Hud");
@@ -72,7 +76,17 @@ export class HudScene extends Phaser.Scene {
     this.icons = [];
     this.keys = [];
     this.choice = this.fiche = null;
+    this.aiming = false;
+    this.pointerIn = true;
     this.bars = this.add.graphics();
+    // drawn by the HUD so the world camera's filters and zoom never blur it
+    this.crosshair = this.add
+      .image(0, 0, "crosshair", 0)
+      .setOrigin(7.5 / 16)
+      .setDepth(10001)
+      .setVisible(false);
+    this.input.on(Phaser.Input.Events.GAME_OUT, () => (this.pointerIn = false));
+    this.input.on(Phaser.Input.Events.GAME_OVER, () => (this.pointerIn = true));
     const sound = this.add
       .zone(0, 0, SOUND_BUTTON.w, SOUND_BUTTON.h)
       .setOrigin(0)
@@ -102,8 +116,28 @@ export class HudScene extends Phaser.Scene {
       this.hint.setPosition(this.scale.width - 8, this.scale.height - 6);
     });
     this.ready = true;
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => (this.ready = false));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.ready = false;
+      // the canvas is shared: give the other scenes their cursor back
+      this.input.setDefaultCursor("");
+    });
     if (this.pending) this.showBanner(...this.pending);
+  }
+
+  private updateCrosshair(touch: boolean): void {
+    // dialogs get the system cursor back, for their buttons
+    const aiming = !touch && !this.choice;
+    if (aiming !== this.aiming) {
+      this.aiming = aiming;
+      this.input.setDefaultCursor(aiming ? "none" : "");
+    }
+    const p = this.input.activePointer;
+    // over a button the hand cursor shows instead
+    const show = aiming && this.pointerIn && !this.onButton(p.x, p.y);
+    this.crosshair
+      .setVisible(show)
+      .setPosition(Math.round(p.x), Math.round(p.y))
+      .setFrame(p.leftButtonDown() ? 1 : 0);
   }
 
   /** True over the sound button, so the click doesn't also fire the Lance-Graines. */
@@ -243,6 +277,7 @@ export class HudScene extends Phaser.Scene {
       g.lineStyle(1, 0xff3e68).strokeRect(x0, 21, w + 2, 9);
 
     this.drawSoundButton(g);
+    this.updateCrosshair(s.touch);
 
     // boss bar, top centre
     this.bossName.setText(s.boss?.name ?? "");
