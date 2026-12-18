@@ -1,4 +1,6 @@
+import { tr } from "./i18n";
 import "./landing-i18n";
+import { PLAY_MESSAGE } from "./play-layer";
 
 // The floating Play button only appears once both in-page Play buttons are out of view.
 const float = document.getElementById("float-play");
@@ -18,12 +20,15 @@ if (float && anchors.length > 0 && "IntersectionObserver" in window) {
   for (const el of anchors) observer.observe(el);
 }
 
-// On a phone or tablet, Play opens the game fullscreen. Browsers only allow fullscreen in
-// answer to a tap and drop it on every page change, so the game is not opened as a new
-// page: it runs in a layer over this one, and the same tap makes that layer fullscreen.
-// Leaving fullscreen (the back gesture) closes the layer. Where the browser has no
-// fullscreen for pages (the iPhone), Play is a plain link and "Add to Home Screen" is the
-// way to play without the browser bars.
+// Play opens the game fullscreen. Browsers only allow fullscreen in answer to a click or a
+// tap and drop it on every page change, so the game is not opened as a new page: it runs
+// in a layer over this one, and the same click makes that layer fullscreen. On a phone or
+// tablet, leaving fullscreen (the back gesture) closes the layer. On a computer Esc opens
+// a pause panel over the blurred game: play on, go fullscreen again or quit. Browsers
+// with the Keyboard Lock API (Chrome, Edge) hand a short Esc press to the page and leave
+// fullscreen on a long one; elsewhere Esc leaves fullscreen, and that pauses the game too. Where the browser has no fullscreen for
+// pages (the iPhone), Play is a plain link and "Add to Home Screen" is the way to play
+// without the browser bars.
 
 type FullscreenElement = HTMLElement & {
   webkitRequestFullscreen?: () => Promise<void> | void;
@@ -31,6 +36,10 @@ type FullscreenElement = HTMLElement & {
 type FullscreenDocument = Document & {
   webkitFullscreenEnabled?: boolean;
   webkitFullscreenElement?: Element | null;
+};
+
+type KeyboardLockNavigator = Navigator & {
+  keyboard?: { lock?: (keys: string[]) => Promise<void> };
 };
 
 const doc = document as FullscreenDocument;
@@ -47,6 +56,11 @@ function lockLandscape(): void {
   orientation.lock?.("landscape").catch(() => {});
 }
 
+// a short Esc press then reaches the game (to pause) instead of leaving fullscreen
+function lockEscape(): void {
+  (navigator as KeyboardLockNavigator).keyboard?.lock?.(["Escape"]).catch(() => {});
+}
+
 function openGame(href: string): void {
   const stage = document.createElement("div") as FullscreenElement;
   stage.className = "play-stage";
@@ -55,25 +69,82 @@ function openGame(href: string): void {
   frame.title = document.title;
   frame.allow = "fullscreen; autoplay; screen-wake-lock";
   stage.append(frame);
+
+  const pause = document.createElement("div");
+  pause.className = "play-stage__pause";
+  const title = document.createElement("p");
+  title.textContent = tr("paused");
+  const play = document.createElement("button");
+  play.type = "button";
+  play.textContent = tr("resume");
+  const again = document.createElement("button");
+  again.type = "button";
+  again.textContent = tr("fullscreen");
+  const quit = document.createElement("button");
+  quit.type = "button";
+  quit.textContent = tr("exitFullscreen");
+  const buttons = document.createElement("div");
+  buttons.append(play, again, quit);
+  pause.append(title, buttons);
+  if (!touch) stage.append(pause);
+
   document.body.append(stage);
   document.body.classList.add("playing");
 
   const close = () => {
     document.removeEventListener("fullscreenchange", onChange);
     document.removeEventListener("webkitfullscreenchange", onChange);
+    document.removeEventListener("keydown", onPanelKey);
+    if (fullscreenNow()) void doc.exitFullscreen?.().catch(() => {});
     stage.remove();
     document.body.classList.remove("playing");
   };
-  const onChange = () => {
-    if (!fullscreenNow()) close();
+  let paused = false;
+  const setPaused = (on: boolean) => {
+    paused = on;
+    stage.classList.toggle("play-stage--paused", on);
+    // only offered once Esc has left fullscreen
+    again.hidden = fullscreenNow() !== null;
+    frame.contentWindow?.postMessage(
+      on ? PLAY_MESSAGE.pause : PLAY_MESSAGE.resume,
+      window.location.origin,
+    );
+    if (on) play.focus();
+    else frame.focus();
   };
+  const onChange = () => {
+    const full = fullscreenNow() !== null;
+    if (touch) {
+      if (!full) close();
+    } else if (full) {
+      lockEscape();
+      setPaused(false);
+    } else setPaused(true);
+  };
+  // the pause panel has the focus: Esc there plays on, as in most games
+  const onPanelKey = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && paused) setPaused(false);
+  };
+  document.addEventListener("keydown", onPanelKey);
+  // the game has keyboard focus, so Esc in the window reaches its page, not this one
+  frame.addEventListener("load", () => {
+    frame.contentWindow?.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !paused && !touch) setPaused(true);
+    });
+  });
+  const goFullscreen = () =>
+    stage.requestFullscreen
+      ? stage.requestFullscreen({ navigationUI: "hide" })
+      : stage.webkitRequestFullscreen?.();
+  again.addEventListener("click", () => {
+    Promise.resolve(goFullscreen()).catch(() => {});
+  });
+  play.addEventListener("click", () => setPaused(false));
+  quit.addEventListener("click", close);
   document.addEventListener("fullscreenchange", onChange);
   document.addEventListener("webkitfullscreenchange", onChange);
 
-  const request = stage.requestFullscreen
-    ? stage.requestFullscreen({ navigationUI: "hide" })
-    : stage.webkitRequestFullscreen?.();
-  Promise.resolve(request).then(lockLandscape, () => {
+  Promise.resolve(goFullscreen()).then(lockLandscape, () => {
     // fullscreen refused after all: play in the page, as a normal visit would
     close();
     window.location.href = href;
@@ -81,9 +152,11 @@ function openGame(href: string): void {
   frame.focus();
 }
 
-if (touch && canFullscreen) {
+if (canFullscreen) {
   for (const link of document.querySelectorAll<HTMLAnchorElement>("a[data-play]")) {
     link.addEventListener("click", (event) => {
+      // a middle click or Ctrl/Cmd/Shift-click still opens the game in a new tab or window
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
       event.preventDefault();
       openGame(link.href);
     });

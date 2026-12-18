@@ -71,6 +71,8 @@ const FR = {
   swapMap: "Faille Noire",
   fullscreen: "Plein écran",
   exitFullscreen: "Quitter",
+  paused: "Pause",
+  resume: "Reprendre",
   // HUD
   hudLine: "{territory} · Vague {wave}/{waves}   Sève {seve}   Éclats {eclat}",
   hudOrder: "Consigne : {order}",
@@ -128,6 +130,8 @@ const EN: Record<TextKey, string> = {
   swapMap: "Faille Noire",
   fullscreen: "Fullscreen",
   exitFullscreen: "Exit",
+  paused: "Paused",
+  resume: "Resume",
   hudLine: "{territory} · Wave {wave}/{waves}   Sève {seve}   Éclats {eclat}",
   hudOrder: "Order: {order}",
   hudClick: "LMB",
