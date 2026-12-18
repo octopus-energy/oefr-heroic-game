@@ -29,6 +29,7 @@ export const SHEETS = {
   projectiles: ["combat", 16, 16, false],
   "seed-impact": ["combat", 16, 16, false],
   muzzle: ["combat", 16, 16, false],
+  crosshair: ["combat", 16, 16, false],
   purify: ["combat", 32, 32, false],
   pickups: ["combat", 16, 16, false],
   tiles: ["tiles", 32, 32, true],

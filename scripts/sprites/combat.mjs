@@ -167,3 +167,23 @@ export function pickup(kind, k) {
   g.set(sp[0], sp[1], P.white);
   return g;
 }
+
+// Mouse crosshair, centred on pixel (7, 7): four ticks around a pink seed-dot.
+// Frame 1, while the trigger is held, draws the ticks in tighter and warmer.
+export function crosshair(k) {
+  const g = new Img(16, 16);
+  const near = 3 - k; // gap between the centre and a tick
+  const tick = k ? P.pinkLight : P.white;
+  for (const [dx, dy] of [
+    [0, -1],
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+  ]) {
+    for (let i = 0; i < 3; i++) g.set(7 + dx * (near + i), 7 + dy * (near + i), tick);
+    // a darker inner end gives the ticks a little bevel, like the HUD pips
+    g.set(7 + dx * near, 7 + dy * near, k ? P.primary : P.lilac);
+  }
+  g.set(7, 7, k ? P.sun : P.primary);
+  return g.outline(P.ink);
+}

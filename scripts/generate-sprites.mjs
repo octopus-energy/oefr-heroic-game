@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { constantineSheet } from "./sprites/characters.mjs";
 import {
+  crosshair,
   muzzle,
   oilShot,
   pickup,
@@ -91,6 +92,8 @@ const SHEETS = {
     },
     "seed-impact": { img: frames(4, seedImpact), frame: [16, 16] },
     muzzle: { img: frames(3, muzzle), frame: [16, 16] },
+    // desktop mouse cursor in the Faille Noire, drawn by the HUD
+    crosshair: { img: frames(2, crosshair), frame: [16, 16] },
     purify: { img: frames(8, purify, 4), frame: [32, 32] },
     pickups: {
       img: sheet(
