@@ -1,6 +1,7 @@
 import type Phaser from "phaser";
 import type { Save } from "../../progress";
 import type { SfxKey, SfxOpts } from "../../sfx";
+import type { PickupKind } from "../../sprites";
 import type { TerritoryId } from "../../territories";
 import type { EnemyKind } from "../enemies";
 import type { Faille, WaveSpec } from "../types";
@@ -19,6 +20,8 @@ export interface RunHost {
   /** A fissure, then the enemy, inside `area`. */
   spawn(kind: EnemyKind, area: Phaser.Geom.Rectangle, elite: boolean): void;
   rising(): number;
+  /** A pickup lands near (x, y), as monsters drop them. */
+  drop(x: number, y: number, kind: PickupKind): void;
   showChoice(title: string, options: string[], pick: (i: number) => void): void;
   hideChoice(): void;
   /** Bank `share` of the loot and go to the Sanctuary. */

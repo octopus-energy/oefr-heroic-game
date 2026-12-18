@@ -90,6 +90,10 @@ export const FAILLE_EVENTS = {
   DEFEAT: "defeat",
   /** () as the last wave is cleared and the territory freed. */
   LIBERATED: "liberated",
+  /** (room: { role: RoomRole; depth: number }) as a room's fight starts. */
+  ROOM: "room",
+  /** (room: { role: RoomRole; depth: number }) once it is cleared. */
+  ROOM_CLEARED: "room-cleared",
   /** (safe: boolean) going back to the village mid-run: `safe` at a palier, otherwise running away. */
   LEFT: "left",
 } as const;

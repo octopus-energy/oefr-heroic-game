@@ -6,6 +6,7 @@ import { ENEMIES, type EnemyKind } from "../enemies";
 import type { Enemy } from "../enemy";
 import { FAILLE_EVENTS, type ArenaTerritoryDef, type WaveSpec } from "../types";
 import { trapLevel } from "../waves";
+import { rollElite } from "./elite";
 import type { RunFlow, RunHost } from "./types";
 
 // Today's run: one arena, 3 waves (WAVES_PER_TERRITORY). A palier after the
@@ -97,8 +98,7 @@ export class WaveRun implements RunFlow {
     const f = host.faille;
     if (this.queue.length && time > this.nextSpawn) {
       const kind = this.queue.shift()!;
-      const elite = Math.random() < (this.current?.elite ?? 0) && !ENEMIES[kind].rank;
-      host.spawn(kind, this.area, elite);
+      host.spawn(kind, this.area, rollElite(this.current, kind));
       this.nextSpawn =
         time + Math.max(SPAWN_EVERY.min, SPAWN_EVERY.base - this.wave * SPAWN_EVERY.perWave);
     }

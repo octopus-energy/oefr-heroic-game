@@ -3,6 +3,7 @@ import { isWebGL, lit } from "../../fx/render";
 import { addFog, addTarPool } from "../../fx/shaders";
 import { DECOR, FX, TILE_SIZE as T } from "../../sprites";
 import type { Companion } from "../companion";
+import type { LevelTerritoryDef } from "../level/types";
 import type { Arena, Faille, GroundZone, ArenaTerritoryDef, Trap } from "../types";
 import { standardWave } from "../waves";
 import { buildRoom } from "./room";
@@ -53,6 +54,19 @@ const MARSH_TILE = {
   stones: 11,
   drain: 12,
 } as const;
+
+/** Floor tiles of the peat and how often each is drawn. */
+const MARSH_FLOOR: [frame: number, weight: number][] = [
+  [MARSH_TILE.peat, 30],
+  [MARSH_TILE.peatB, 26],
+  [MARSH_TILE.peatGrass, 14],
+  [MARSH_TILE.moss, 9],
+  [MARSH_TILE.roots, 5],
+  [MARSH_TILE.tarStain, 4],
+  [MARSH_TILE.mudCracked, 3],
+  [MARSH_TILE.bones, 0.6],
+  [MARSH_TILE.drain, 0.4],
+];
 
 /** Frame indexes in goudron-props.png (marshProp in the generator). */
 const MARSH_PROP = {
@@ -229,17 +243,7 @@ export function buildGoudronArena(scene: Phaser.Scene): Arena {
     map: MAP,
     rnd,
     floorSheet: "goudron-floor",
-    floorFrames: [
-      [MARSH_TILE.peat, 30],
-      [MARSH_TILE.peatB, 26],
-      [MARSH_TILE.peatGrass, 14],
-      [MARSH_TILE.moss, 9],
-      [MARSH_TILE.roots, 5],
-      [MARSH_TILE.tarStain, 4],
-      [MARSH_TILE.mudCracked, 3],
-      [MARSH_TILE.bones, 0.6],
-      [MARSH_TILE.drain, 0.4],
-    ],
+    floorFrames: MARSH_FLOOR,
     wallSheet: "goudron-walls",
   });
   const { solids } = room;
@@ -735,4 +739,29 @@ export const GOUDRON: ArenaTerritoryDef = {
     }
     return spec;
   },
+};
+
+// TEMP (Task 8): the Marais as a bare generated level, for ?territory=goudron&level.
+// Its floor, walls and monsters with nothing on the floor and a cage that draws
+// nothing; Task 8 turns GOUDRON itself into the level and deletes this.
+export const GOUDRON_LEVEL: LevelTerritoryDef = {
+  kind: "level",
+  ambient: GOUDRON.ambient,
+  camera: GOUDRON.camera,
+  voidColor: 0x07040e,
+  anims: [],
+  floorSheet: "goudron-floor",
+  floorFrames: MARSH_FLOOR,
+  wallSheet: "goudron-walls",
+  dress: () => ({}),
+  pieces: [],
+  family: {
+    base: "visqueux",
+    second: "cracheur",
+    mini: "grosseFlaque",
+    champion: "grandGluant",
+    previous: [],
+  },
+  createTrap: createPuddleTrap,
+  prison: { build: () => ({ free() {}, destroy() {} }) },
 };

@@ -19,5 +19,9 @@ export const RUN = {
     escortShare: 1 / 3,
     surge: 18,
   },
-  // captive, treasure, enterDelay: added by Tasks 7 and 8
+  /** Beat between walking in and the doors closing, ms. */
+  enterDelay: 700,
+  /** The Trésor's gift: pickups dropped at its centre, and pips healed. */
+  treasure: { seve: 10, eclat: 3, rare: 1, heal: 2 },
+  // captive: added by Task 7
 } as const;

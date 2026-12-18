@@ -21,6 +21,9 @@ export interface Save {
   seen: string[];
 }
 
+/** palier value meaning "the Élite is beaten" for a level territory (2 so 3-wave saves at the wave-2 palier read the same). */
+export const ELITE_PALIER = 2;
+
 const KEY = "constantine-faille-v1";
 
 const fresh = (): Save => ({
@@ -56,12 +59,15 @@ export function writeSave(save: Save): void {
  *   ?territory=cendres&wave=11  jump straight into a territory at a wave
  *   &admin                      all arms and companions, Constantine invincible, N skips a wave
  *   &reduce                     accessibility: softer control inversion and screen blur
+ *   &level                      TEMP (Task 8): play ?territory=goudron as a generated level
  */
 export interface UrlFlags {
   territory: TerritoryId | null;
   wave: number | null;
   admin: boolean;
   reduce: boolean;
+  /** TEMP (Task 8): the Marais as a generated level. */
+  level: boolean;
 }
 
 export function urlFlags(): UrlFlags {
@@ -73,6 +79,7 @@ export function urlFlags(): UrlFlags {
     wave: w > 0 ? w : null,
     admin: import.meta.env.DEV && q.has("admin"),
     reduce: q.has("reduce"),
+    level: import.meta.env.DEV && q.has("level"),
   };
 }
 
