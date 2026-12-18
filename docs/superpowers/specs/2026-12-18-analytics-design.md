@@ -75,7 +75,7 @@ src/analytics/
 - Attempt counters are kept in `localStorage` (own key, separate from the save), per
   level, reset when that level is cleared, so retries count across visits.
 - Minute buckets: `<1`, `1-5`, `5-15`, `15-30`, `30-60`, `60+`. Only active time counts.
-- `session_end` is sent on `pagehide` / `visibilitychange` to hidden, once per visit.
+- `session_end` is sent once per visit, on `pagehide` or when the landing closes its play layer (it tells the game first). Not on a tab switch, which would end the visit early.
 - Page views: `inject()` once on the landing page and once in the game.
 
 ## Left to the builder
