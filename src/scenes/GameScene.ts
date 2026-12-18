@@ -178,6 +178,8 @@ export class GameScene extends Phaser.Scene {
   private betweenWaves = false;
   private choosing = false;
   private over = false;
+  /** The run is already on its way out (freed, or going home from a palier). */
+  private ending = false;
   private overAt = 0;
   private loot: Record<PickupKind, number> = { seve: 0, eclat: 0, rosee: 0, rayon: 0, brise: 0 };
   private tools: ToolId[] = [];
@@ -305,6 +307,7 @@ export class GameScene extends Phaser.Scene {
     this.betweenWaves = false;
     this.choosing = false;
     this.over = false;
+    this.ending = false;
     this.overAt = 0;
     this.loot = { seve: 0, eclat: 0, rosee: 0, rayon: 0, brise: 0 };
     this.tools = [];
@@ -816,6 +819,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     // safe at a palier: the whole loot comes home
+    this.ending = true;
     this.bus.emit(FAILLE_EVENTS.LEFT, true);
     this.bank(1);
     this.cameras.main.fadeOut(500, 16, 0, 48);
@@ -824,6 +828,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Last wave: the territory is freed and opens the next one. */
   private liberate(): void {
+    this.ending = true;
     this.bus.emit(FAILLE_EVENTS.LIBERATED);
     const first = !this.save.liberated.includes(this.tid);
     if (first) this.save.liberated.push(this.tid);
@@ -850,7 +855,8 @@ export class GameScene extends Phaser.Scene {
   /** TAB mid-run: running away keeps half the loot (between waves at a palier, all of it). */
   private leave(): void {
     if (!this.over) {
-      this.bus.emit(FAILLE_EVENTS.LEFT, this.choosing);
+      // TAB during the liberation banner or the palier fade is not running away
+      if (!this.ending) this.bus.emit(FAILLE_EVENTS.LEFT, this.choosing);
       this.bank(this.choosing ? 1 : 0.5);
     }
     this.scene.start("Sanctuary", { from: this.tid });

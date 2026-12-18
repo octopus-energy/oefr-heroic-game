@@ -36,6 +36,15 @@ describe("RunTracker", () => {
     ]);
   });
 
+  it("times liberation from the first entry of the visit, across retries", () => {
+    tr.enter("brumes", 1);
+    t = 10 * 60_000;
+    tr.enter("brumes", 1); // retry after R
+    t = 12 * 60_000;
+    tr.liberated("brumes");
+    expect(sent.at(-1)).toEqual(["liberated", { territory: "brumes", minutes: "5-15" }]);
+  });
+
   it("left reports the level and whether it was safe", () => {
     tr.left("rouille", 2, true);
     expect(sent).toEqual([["territory_left", { level: "rouille-2", safe: true }]]);

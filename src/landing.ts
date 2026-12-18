@@ -5,6 +5,9 @@ import { PLAY_MESSAGE } from "./play-layer";
 
 startPageViews();
 
+/** Time the game gets to send its last analytics before the play layer removes it (ms). */
+const CLOSE_DELAY = 100;
+
 // The floating Play button only appears once both in-page Play buttons are out of view.
 const float = document.getElementById("float-play");
 const anchors = ["cta-hero", "cta-bottom"]
@@ -99,7 +102,9 @@ function openGame(href: string): void {
     document.removeEventListener("webkitfullscreenchange", onChange);
     document.removeEventListener("keydown", onPanelKey);
     if (fullscreenNow()) void doc.exitFullscreen?.().catch(() => {});
-    stage.remove();
+    // a removed iframe cannot send anything: let the game send its last events first
+    frame.contentWindow?.postMessage(PLAY_MESSAGE.end, window.location.origin);
+    window.setTimeout(() => stage.remove(), CLOSE_DELAY);
     document.body.classList.remove("playing");
   };
   let paused = false;

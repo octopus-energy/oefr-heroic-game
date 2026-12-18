@@ -3,4 +3,6 @@
 export const PLAY_MESSAGE = {
   pause: "heroic:pause",
   resume: "heroic:resume",
+  /** The layer is closing: the game sends its last analytics before its iframe goes. */
+  end: "heroic:end",
 } as const;

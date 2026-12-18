@@ -17,6 +17,7 @@ export function startAnalytics(game: Phaser.Game): void {
   startPageViews();
   const clock = new PlayClock();
   const tracker = new RunTracker(createSink(mode), new Attempts(browserStore()), clock);
+  const end = () => tracker.sessionEnd(furthestFreed());
 
   game.events.once(Phaser.Core.Events.READY, () => {
     const scene = game.scene.getScene("Game") as GameScene;
@@ -39,13 +40,12 @@ export function startAnalytics(game: Phaser.Game): void {
     if (event.origin !== window.location.origin) return;
     if (event.data === PLAY_MESSAGE.pause) clock.pause();
     else if (event.data === PLAY_MESSAGE.resume) clock.resume();
+    else if (event.data === PLAY_MESSAGE.end) end();
   });
 
-  const end = () => tracker.sessionEnd(furthestFreed());
+  // Sent when the page goes away, not when it is hidden: a player who switches tab and
+  // comes back is still in the same visit. In the landing's play layer, the layer says when.
   window.addEventListener("pagehide", end);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") end();
-  });
 }
 
 function browserStore(): KeyValueStore | null {

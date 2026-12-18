@@ -6,7 +6,8 @@ import type { Sink } from "./sink";
 
 /** Turns what happens in a run into the events of `events.ts`. */
 export class RunTracker {
-  private enteredAt = 0;
+  /** When each territory was first entered this visit: retries keep counting from there. */
+  private readonly enteredAt = new Map<TerritoryId, number>();
   private ended = false;
 
   constructor(
@@ -16,7 +17,7 @@ export class RunTracker {
   ) {}
 
   enter(t: TerritoryId, firstWave: number): void {
-    this.enteredAt = this.clock.elapsed();
+    if (!this.enteredAt.has(t)) this.enteredAt.set(t, this.clock.elapsed());
     this.sink("territory_enter", { territory: t, wave: firstWave });
   }
 
@@ -39,11 +40,12 @@ export class RunTracker {
   }
 
   liberated(t: TerritoryId): void {
-    const minutes = minutesBucket(this.clock.elapsed() - this.enteredAt);
+    const minutes = minutesBucket(this.clock.elapsed() - (this.enteredAt.get(t) ?? 0));
+    this.enteredAt.delete(t);
     this.sink("liberated", { territory: t, minutes });
   }
 
-  /** Once per visit: leaving the page can fire both `visibilitychange` and `pagehide`. */
+  /** Once per visit: the landing's close message can come before `pagehide`. */
   sessionEnd(furthest: TerritoryId | "none"): void {
     if (this.ended) return;
     this.ended = true;

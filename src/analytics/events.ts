@@ -21,7 +21,7 @@ export interface AnalyticsEvents {
   defeat: { level: Level; cause: DefeatCause };
   /** Back to the village: `safe` at a palier (all the loot), otherwise running away. */
   territory_left: { level: Level; safe: boolean };
-  /** `minutes`: active time since the run began. */
+  /** `minutes`: active time since the territory was first entered this visit, retries included. */
   liberated: { territory: TerritoryId; minutes: MinutesBucket };
   /** Once per visit; `furthest`: the furthest territory freed so far. */
   session_end: { minutes: MinutesBucket; furthest: TerritoryId | "none" };
