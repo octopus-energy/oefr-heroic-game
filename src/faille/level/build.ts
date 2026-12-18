@@ -70,7 +70,6 @@ export function buildLevel(
       area,
       center: new Phaser.Math.Vector2(area.centerX, area.centerY),
       visited: false,
-      cleared: false,
     });
   });
 

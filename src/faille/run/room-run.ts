@@ -9,7 +9,7 @@ import type { RoomRole } from "../level/generate";
 import { RUN } from "../level/tuning";
 import type { Level, LevelRoom, LevelTerritoryDef } from "../level/types";
 import { FAILLE_EVENTS, type WaveSpec } from "../types";
-import type { MinimapDoor, MinimapRoom } from "../../scenes/hud/minimap";
+import type { MinimapDoor, MinimapView } from "../../scenes/hud/minimap";
 import { Burst } from "./burst";
 import { Heart } from "./heart";
 import { Captive } from "./prison";
@@ -63,11 +63,14 @@ export interface RoomRunOpts {
   seed: string;
   /** Back from a saved palier: the Entrée's banner says where the run resumes. */
   resumed?: boolean;
+  /** A ?room= test level: beating its Élite saves no palier, or the next real run would start at the Cœur. */
+  trial?: boolean;
 }
 
 export class RoomRun implements RunFlow {
   private readonly level: Level;
   private readonly resumed: boolean;
+  private readonly trial: boolean;
   private readonly def: LevelTerritoryDef;
   private readonly rng: Phaser.Math.RandomDataGenerator;
   /** The Trésor's own draws, so encounters don't depend on visiting it first. */
@@ -84,7 +87,8 @@ export class RoomRun implements RunFlow {
   private entering: LevelRoom | null = null;
   /** The room whose fight is on, doors closed. */
   private locked: LevelRoom | null = null;
-  private picking = false;
+  /** The beaten Élite while its checkpoint choice is open. */
+  private checkpoint: LevelRoom | null = null;
   private camTween: Phaser.Tweens.Tween | null = null;
 
   constructor(
@@ -94,6 +98,7 @@ export class RoomRun implements RunFlow {
     this.level = opts.level;
     this.def = opts.def;
     this.resumed = opts.resumed ?? false;
+    this.trial = opts.trial ?? false;
     this.rng = new Phaser.Math.RandomDataGenerator([`${opts.seed}/encounters`]);
     this.treasureRng = new Phaser.Math.RandomDataGenerator([`${opts.seed}/treasure`]);
     this.eliteDepth = opts.level.rooms.find((r) => r.role === "elite")?.depth ?? 1;
@@ -136,7 +141,7 @@ export class RoomRun implements RunFlow {
     return tr(ROOM_NAME[this.level.current.role]);
   }
 
-  minimap(): MinimapRoom[] {
+  minimap(): MinimapView {
     const { level } = this;
     const seen = new Set<number>();
     for (const r of level.rooms) {
@@ -144,7 +149,7 @@ export class RoomRun implements RunFlow {
       seen.add(r.id);
       for (const d of r.doors) seen.add(d.to);
     }
-    return level.rooms
+    const rooms = level.rooms
       .filter((r) => seen.has(r.id))
       .map((r) => ({
         id: r.id,
@@ -157,10 +162,11 @@ export class RoomRun implements RunFlow {
         current: r === level.current,
         doors: doorCentres(r),
       }));
+    return { cols: level.width / T, rows: level.height / T, rooms };
   }
 
   get choosing(): boolean {
-    return this.picking;
+    return this.checkpoint !== null;
   }
 
   get captive(): Captive | null {
@@ -173,7 +179,7 @@ export class RoomRun implements RunFlow {
     if (host.over || this.started) return;
     this.started = true;
     const entree = level.current;
-    entree.visited = entree.cleared = true;
+    entree.visited = true;
     level.wake(entree);
     const meta = host.faille.territory;
     const prison = level.rooms.find((r) => r.role === "prison");
@@ -192,6 +198,8 @@ export class RoomRun implements RunFlow {
     const f = host.faille;
     const feet = (f.player.body as Phaser.Physics.Arcade.Body).center;
     const at = level.roomAt(feet.x, feet.y);
+    // walking out of the Élite answers its checkpoint: Constantine goes on
+    if (this.checkpoint && !this.checkpoint.area.contains(feet.x, feet.y)) this.resolveCheckpoint();
     if (at && at !== level.current) {
       level.current = at;
       level.wake(at);
@@ -207,19 +215,24 @@ export class RoomRun implements RunFlow {
   }
 
   skip(): void {
-    if (this.host.over || this.picking || !this.locked) return;
+    if (this.host.over || this.checkpoint || !this.locked) return;
     if (this.locked.role === "coeur") this.heart?.skip();
     else this.fight.skip();
   }
 
   choose(goOn: boolean): void {
     const { host } = this;
-    if (!this.picking) return;
-    this.picking = false;
-    host.hideChoice();
+    if (!this.checkpoint) return;
+    this.resolveCheckpoint();
     host.sfx(goOn ? "ui-confirm" : "ui-click");
     // going on: the way to the Cœur is open, nothing more to start here
     if (!goOn) host.goHome(1);
+  }
+
+  /** The checkpoint prompt closes; going on needs nothing more, the way to the Cœur is open. */
+  private resolveCheckpoint(): void {
+    this.checkpoint = null;
+    this.host.hideChoice();
   }
 
   /** First steps into a room. */
@@ -349,14 +362,12 @@ export class RoomRun implements RunFlow {
     f.flash(x, y, 0xfff4b0, 160, 1.8, 800);
     f.banner(tr("roomTresor"), 1200);
     host.sfx("pickup-rosee");
-    room.cleared = true;
   }
 
   private cleared(room: LevelRoom): void {
     const { host } = this;
     const f = host.faille;
     this.locked = null;
-    room.cleared = true;
     this.level.doors.open(room);
     this.releaseCamera();
     f.bus.emit(FAILLE_EVENTS.ROOM_CLEARED, { role: room.role, depth: room.depth });
@@ -370,10 +381,12 @@ export class RoomRun implements RunFlow {
       host.sfx("wave-cleared");
       return;
     }
-    const { save, tid } = host;
-    save.palier[tid] = Math.max(save.palier[tid] ?? 0, ELITE_PALIER);
-    writeSave(save);
-    this.picking = true;
+    if (!this.trial) {
+      const { save, tid } = host;
+      save.palier[tid] = Math.max(save.palier[tid] ?? 0, ELITE_PALIER);
+      writeSave(save);
+    }
+    this.checkpoint = room;
     host.sfx("palier");
     host.showChoice(tr("checkpoint"), [tr("palierGoOn"), tr("palierGoHome")], (i) =>
       this.choose(i === 0),

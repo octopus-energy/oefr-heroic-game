@@ -69,7 +69,6 @@ export interface LevelRoom extends PlannedRoom {
   area: Phaser.Geom.Rectangle;
   center: Phaser.Math.Vector2;
   visited: boolean;
-  cleared: boolean;
 }
 
 export interface Level extends Arena {

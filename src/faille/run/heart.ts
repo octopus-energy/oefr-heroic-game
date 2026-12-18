@@ -42,10 +42,6 @@ export class Heart {
     this.fight = new Burst(host);
   }
 
-  get phase(): "champion" | "surge" | "done" {
-    return this.state;
-  }
-
   get spec(): WaveSpec | null {
     return this.fight.spec;
   }

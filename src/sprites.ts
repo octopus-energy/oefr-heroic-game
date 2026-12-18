@@ -45,7 +45,7 @@ export const WALL = {
 // Frame indexes in doors.png (doorsSheet in scripts/sprites/tiles.mjs): the root
 // gates, 4 growth frames each, across a doorway in a north/south wall (growH) or
 // an east/west one (growV).
-export const DOOR = { growH: 0, growV: 4, frames: 4 } as const;
+const DOOR = { growH: 0, growV: 4, frames: 4 } as const;
 
 // Frame indexes in village.png (see villageWallsSheet in the generator).
 // Hedge caps are autotiled like WALL: hedge + mask, then the four nubs.

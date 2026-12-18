@@ -2,11 +2,15 @@ import type Phaser from "phaser";
 import type { RoomRole } from "../../faille/level/generate";
 
 // The level's map in the HUD's top right corner: rooms seen so far, the ones
-// next to them, and the corridors between. Coordinates are in tiles.
+// next to them, and the corridors between. Coordinates are in tiles. The panel
+// covers the whole level from the start, so nothing moves or rescales as rooms
+// are revealed.
 
 const MINIMAP = {
-  /** Screen pixels per tile. */
+  /** Screen pixels per tile, at most: a big level shrinks to fit `box`. */
   scale: 1,
+  /** Largest map in px, panel padding excluded: clear of the team order above it and the touch buttons. */
+  box: { w: 96, h: 64 },
   /** Fill of a room Constantine has been in. */
   visited: 0x5e4d7d,
   /** Fill of the room he stands in. */
@@ -51,28 +55,39 @@ export interface MinimapRoom {
   doors: MinimapDoor[];
 }
 
+/** What the HUD map shows: the whole level's size in tiles, and the rooms seen so far. */
+export interface MinimapView {
+  cols: number;
+  rows: number;
+  rooms: MinimapRoom[];
+}
+
+/** Screen pixels per tile for a level of `cols` × `rows` tiles. */
+const scaleOf = (cols: number, rows: number): number =>
+  Math.min(MINIMAP.scale, MINIMAP.box.w / cols, MINIMAP.box.h / rows);
+
 /** Size in px of the map `drawMinimap` draws, backing panel included. */
-export function minimapSize(rooms: MinimapRoom[]): { w: number; h: number } {
-  const { x0, y0, x1, y1 } = extent(rooms);
+export function minimapSize({ cols, rows }: MinimapView): { w: number; h: number } {
+  const s = scaleOf(cols, rows);
   return {
-    w: (x1 - x0) * MINIMAP.scale + MINIMAP.pad * 2,
-    h: (y1 - y0) * MINIMAP.scale + MINIMAP.pad * 2,
+    w: Math.ceil(cols * s) + MINIMAP.pad * 2,
+    h: Math.ceil(rows * s) + MINIMAP.pad * 2,
   };
 }
 
-/** Draws the rooms with their top-left corner at (x, y). */
+/** Draws the level's map with its top-left corner at (x, y). */
 export function drawMinimap(
   g: Phaser.GameObjects.Graphics,
-  rooms: MinimapRoom[],
+  view: MinimapView,
   x: number,
   y: number,
 ): void {
+  const { rooms } = view;
   if (!rooms.length) return;
-  const { x0, y0 } = extent(rooms);
-  const s = MINIMAP.scale;
-  const size = minimapSize(rooms);
-  const px = (tx: number): number => x + MINIMAP.pad + (tx - x0) * s;
-  const py = (ty: number): number => y + MINIMAP.pad + (ty - y0) * s;
+  const s = scaleOf(view.cols, view.rows);
+  const size = minimapSize(view);
+  const px = (tx: number): number => x + MINIMAP.pad + tx * s;
+  const py = (ty: number): number => y + MINIMAP.pad + ty * s;
 
   g.fillStyle(MINIMAP.backdrop, MINIMAP.backdropAlpha).fillRect(x, y, size.w, size.h);
 
@@ -109,13 +124,4 @@ export function drawMinimap(
       g.fillStyle(dot).fillCircle(px(r.x + r.w / 2), py(r.y + r.h / 2), MINIMAP.dot);
     }
   }
-}
-
-function extent(rooms: MinimapRoom[]): { x0: number; y0: number; x1: number; y1: number } {
-  return {
-    x0: Math.min(...rooms.map((r) => r.x)),
-    y0: Math.min(...rooms.map((r) => r.y)),
-    x1: Math.max(...rooms.map((r) => r.x + r.w)),
-    y1: Math.max(...rooms.map((r) => r.y + r.h)),
-  };
 }

@@ -4,7 +4,7 @@ import { onResize } from "../layout";
 import { cycleVolume, playSfx, soundPrefs } from "../sfx";
 import { tr } from "../i18n";
 import type { ToolId } from "../territories";
-import { drawMinimap, minimapSize, type MinimapRoom } from "./hud/minimap";
+import { drawMinimap, minimapSize, type MinimapView } from "./hud/minimap";
 import { addLabel, HINT_TEXT, type Label } from "../ui";
 
 export interface HudTool {
@@ -21,7 +21,7 @@ export interface HudState {
   /** The run flow's line: "Vague 2/3", or the room's name. */
   label: string;
   /** Rooms of the level map, null for a single arena. */
-  minimap: MinimapRoom[] | null;
+  minimap: MinimapView | null;
   hp: number;
   hpMax: number;
   /** Null while the Graine can't be hurt (caged in the Cœur, or not in the room): no bar. */
@@ -262,7 +262,7 @@ export class HudScene extends Phaser.Scene {
     if (s.seedHp !== null) this.drawSeedBar(g, 14 + s.hpMax * 11, s.seedHp, s.seedMax);
 
     this.drawSoundButton(g);
-    if (s.minimap?.length) {
+    if (s.minimap?.rooms.length) {
       const size = minimapSize(s.minimap);
       const margin = s.touch ? MINIMAP_AT.touchMargin : MINIMAP_AT.margin;
       drawMinimap(g, s.minimap, width - margin - size.w, MINIMAP_AT.top);
@@ -309,6 +309,7 @@ export class HudScene extends Phaser.Scene {
     }
   }
 
+  /** The Graine-Lumière's life bar beside Constantine's pips, blinking when low. */
   private drawSeedBar(g: Phaser.GameObjects.Graphics, x0: number, hp: number, max: number): void {
     const w = 96;
     const fill = (w * hp) / max;

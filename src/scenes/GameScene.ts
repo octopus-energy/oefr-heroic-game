@@ -284,13 +284,14 @@ export class GameScene extends Phaser.Scene {
       this.run.start();
       return;
     }
+    const { firstWave: wave } = this.run;
     this.hud.showBanner(
-      firstWave > 1
-        ? tr("resumeAt", { name: this.meta.name, wave: firstWave })
+      wave > 1
+        ? tr("resumeAt", { name: this.meta.name, wave })
         : `${this.meta.name}\n« ${this.meta.intro} »`,
       2400,
     );
-    this.time.delayedCall(firstWave > 1 ? 1600 : 2600, () => this.run.start());
+    this.time.delayedCall(wave > 1 ? 1600 : 2600, () => this.run.start());
   }
 
   /**
@@ -323,6 +324,7 @@ export class GameScene extends Phaser.Scene {
       def,
       seed,
       resumed: !this.flags.room && shape.kind === "short",
+      trial: this.flags.room !== null,
     });
     return level.current.center;
   }

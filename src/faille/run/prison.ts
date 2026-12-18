@@ -44,11 +44,6 @@ export class Captive {
     return this.life;
   }
 
-  /** Life ran out: the cage stays shut; the companion can be rescued on a later run. */
-  get lost(): boolean {
-    return this.gone;
-  }
-
   /** Still in its cage and in danger: its life bar shows. */
   get held(): boolean {
     return !this.gone && !this.freed;

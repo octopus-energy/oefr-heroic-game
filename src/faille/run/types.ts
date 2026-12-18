@@ -6,7 +6,7 @@ import type { PickupKind } from "../../sprites";
 import type { CompanionId, TerritoryId } from "../../territories";
 import type { EnemyKind } from "../enemies";
 import type { Faille, WaveSpec } from "../types";
-import type { MinimapRoom } from "../../scenes/hud/minimap";
+import type { MinimapView } from "../../scenes/hud/minimap";
 import type { Captive } from "./prison";
 
 // How a run unfolds inside the Game scene: the 3 waves of one arena (WaveRun),
@@ -57,7 +57,7 @@ export interface RunFlow {
   /** HUD line: e.g. "Vague 2/3", or the room's name. */
   readonly label: string;
   /** The rooms the HUD map shows (visited and their neighbours), or null for a single arena. */
-  minimap(): MinimapRoom[] | null;
+  minimap(): MinimapView | null;
   start(): void;
   update(time: number, delta: number): void;
   /** Admin N. */

@@ -34,21 +34,20 @@ export class WaveRun implements RunFlow {
   // resuming at a palier: the empty arena is not a cleared wave
   private betweenWaves = true;
   private picking = false;
+  /** ?wave=11 starts, and reports, the last wave. */
+  readonly firstWave: number;
 
   constructor(
     private readonly host: RunHost,
     private readonly def: ArenaTerritoryDef,
-    private readonly opts: WaveRunOpts,
+    opts: WaveRunOpts,
   ) {
-    this.wave = Phaser.Math.Clamp(opts.firstWave, 1, WAVES_PER_TERRITORY) - 1;
+    this.firstWave = Phaser.Math.Clamp(opts.firstWave, 1, WAVES_PER_TERRITORY);
+    this.wave = this.firstWave - 1;
   }
 
   get encounter(): number {
     return this.wave;
-  }
-
-  get firstWave(): number {
-    return this.opts.firstWave;
   }
 
   where(): Level {
