@@ -202,6 +202,40 @@ describe("generateLevel", () => {
     checkCoeurHidden(toElite);
   });
 
+  it("centres an anchored piece and fits the Cœur's required pieces around it, short levels too", () => {
+    // the Marais' dais and islets (src/faille/arenas/goudron.ts)
+    const dais = {
+      id: "dais",
+      stamp: ["....", "....", "...."],
+      roles: ["coeur" as const],
+      required: ["coeur" as const],
+      anchor: "center" as const,
+    };
+    const islets = {
+      id: "islets",
+      stamp: [".......", "...o...", "...o...", "......."],
+      roles: ["coeur" as const, "combat" as const],
+      required: ["coeur" as const],
+      max: 2,
+    };
+    const shapes: LevelRequest["shape"][] = [
+      { kind: "full" },
+      { kind: "short", to: "coeur" },
+      { kind: "short", to: "elite" },
+    ];
+    for (const shape of shapes)
+      for (let s = 1; s <= 40; s++) {
+        const plan = generateLevel({ shape, withPrison: true, pieces: [dais, islets] }, rng(s));
+        const coeur = byRole(plan, "coeur");
+        expect(coeur.floor.w).toBeGreaterThanOrEqual(RUN.coeurFloor[0]);
+        expect(coeur.floor.h).toBeGreaterThanOrEqual(RUN.coeurFloor[1]);
+        const d = coeur.pieces.find((p) => p.id === "dais")!;
+        expect(d.c).toBe(coeur.floor.c + Math.floor((coeur.floor.w - 4) / 2));
+        expect(d.r).toBe(coeur.floor.r + Math.floor((coeur.floor.h - 3) / 2));
+        expect(coeur.pieces.some((p) => p.id === "islets")).toBe(true);
+      }
+  });
+
   it("places required set pieces in their role", () => {
     const islets = {
       id: "islets",

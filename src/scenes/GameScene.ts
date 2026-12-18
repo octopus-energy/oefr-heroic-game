@@ -1,6 +1,5 @@
 import Phaser from "phaser";
 import { TERRITORY_DEFS } from "../faille/arenas";
-import { GOUDRON_LEVEL } from "../faille/arenas/goudron";
 import { Companion } from "../faille/companion";
 import { COMPANIONS } from "../faille/companions";
 import { Enemy } from "../faille/enemy";
@@ -130,10 +129,12 @@ export class GameScene extends Phaser.Scene {
   /** The rooms and corridors of a level territory; null in a one-room arena. */
   private level: Level | null = null;
   private player!: Phaser.Physics.Arcade.Sprite;
-  /** Null when the Graine is absent (a level's rooms, until the Cœur in Task 8). */
+  /** The Graine-Lumière: on the arena's dais, or on the Cœur's in a level. */
   private lightSeed: Phaser.Physics.Arcade.Sprite | null = null;
-  /** Open in an arena; absent in a level's rooms. */
-  private graine: "open" | "caged" | "absent" = "open";
+  /** Open in an arena; caged in a level until the Cœur's champion is purified. */
+  private graine: "open" | "caged" = "open";
+  /** Golden pollen around the Graine, rising only while it is open. */
+  private pollen: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private seeds!: Phaser.Physics.Arcade.Group;
   private shots!: Phaser.Physics.Arcade.Group;
   private enemies!: Phaser.Physics.Arcade.Group;
@@ -209,9 +210,7 @@ export class GameScene extends Phaser.Scene {
     this.flags = urlFlags();
     this.tid = this.pickTerritory(data);
     this.meta = TERRITORIES[this.tid];
-    // TEMP (Task 8): ?territory=goudron&level plays the Marais as a level
-    const def =
-      this.flags.level && this.tid === "goudron" ? GOUDRON_LEVEL : TERRITORY_DEFS[this.tid];
+    const def = TERRITORY_DEFS[this.tid];
     this.tdef = def;
     const firstWave = data.wave ?? this.flags.wave ?? (this.save.palier[this.tid] ?? 0) + 1;
 
@@ -219,34 +218,13 @@ export class GameScene extends Phaser.Scene {
     if (this.webgl) this.lights.enable().setAmbientColor(this.tdef.ambient);
 
     let start: { x: number; y: number };
-    if (def.kind === "level") {
-      // a new map each run (Task 9 adds ?seed=)
-      const seed = String(Date.now());
-      const level = buildLevel(
-        this,
-        def,
-        {
-          shape: { kind: "full" },
-          withPrison: !this.save.companions.includes(this.meta.companion),
-          pieces: def.pieces,
-        },
-        seed,
-      );
-      this.level = level;
-      this.arena = level;
-      this.graine = "absent";
-      this.run = new RoomRun(this.createRunHost(), { level, def, seed });
-      start = level.current.center;
-    } else {
+    if (def.kind === "level") start = this.startLevel(def);
+    else {
       this.arena = def.buildArena(this);
       this.run = new WaveRun(this.createRunHost(), def, { firstWave });
-      const { x: cx, y: cy } = this.arena.seedPos!;
-      this.lightSeed = this.physics.add
-        .staticSprite(cx, cy - 18, "light-seed")
-        .play("light-seed-pulse");
-      (this.lightSeed.body as Phaser.Physics.Arcade.StaticBody).setSize(22, 14).setOffset(5, 32);
-      this.lightSeed.setDepth(this.lightSeed.y + 18);
-      start = { x: cx, y: cy + 70 };
+      const at = this.arena.seedPos!;
+      this.createSeed(at);
+      start = { x: at.x, y: at.y + 70 };
     }
     this.zones = [...this.arena.zones];
     this.shadows = new Shadows(this);
@@ -310,6 +288,50 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(firstWave > 1 ? 1600 : 2600, () => this.run.start());
   }
 
+  /**
+   * A level territory: this run's map of rooms (a new one each run), the
+   * Graine caged on the Cœur's dais, and the room flow. Constantine starts in
+   * the Entrée.
+   */
+  private startLevel(def: LevelTerritoryDef): { x: number; y: number } {
+    // Task 9 adds ?seed=
+    const seed = String(Date.now());
+    const level = buildLevel(
+      this,
+      def,
+      {
+        shape: { kind: "full" },
+        withPrison: !this.save.companions.includes(this.meta.companion),
+        pieces: def.pieces,
+      },
+      seed,
+    );
+    this.level = level;
+    this.arena = level;
+    this.graine = "caged";
+    this.createSeed(level.seedPos);
+    this.run = new RoomRun(this.createRunHost(), { level, def, seed });
+    return level.current.center;
+  }
+
+  /** The Graine-Lumière standing on its dais at `at`. */
+  private createSeed(at: { x: number; y: number }): void {
+    this.lightSeed = this.physics.add
+      .staticSprite(at.x, at.y - 18, "light-seed")
+      .play("light-seed-pulse");
+    (this.lightSeed.body as Phaser.Physics.Arcade.StaticBody).setSize(22, 14).setOffset(5, 32);
+    this.lightSeed.setDepth(this.lightSeed.y + 18);
+  }
+
+  /** The Cœur's champion is purified: the Graine shines again and can be hurt. */
+  private openGraine(): void {
+    this.graine = "open";
+    this.lightSeed?.clearTint().setAlpha(1);
+    this.seedLight?.setVisible(true);
+    this.seedGlow?.setVisible(true);
+    this.pollen?.start();
+  }
+
   private pickTerritory(data: GameData): TerritoryId {
     const asked = data.territory ?? this.flags.territory;
     if (asked && (this.flags.admin || isUnlocked(this.save, asked))) return asked;
@@ -324,6 +346,7 @@ export class GameScene extends Phaser.Scene {
     this.trap = null;
     this.level = null;
     this.lightSeed = null;
+    this.pollen = null;
     this.rising = 0;
     this.zones = [];
     this.graine = "open";
@@ -555,8 +578,9 @@ export class GameScene extends Phaser.Scene {
     // golden pollen orbiting the Graine-Lumière
     const s = this.lightSeed && this.arena.seedPos;
     if (!s) return;
-    this.add
+    this.pollen = this.add
       .particles(s.x, s.y - 26, "fx", {
+        emitting: this.graine === "open",
         frame: [FX.dot, FX.twinkle],
         emitZone: {
           type: "random",
@@ -656,6 +680,9 @@ export class GameScene extends Phaser.Scene {
       repeat: -1,
       ease: "Sine.easeInOut",
     });
+    // caged, its light is held
+    this.seedLight.setVisible(this.graine === "open");
+    this.seedGlow.setVisible(this.graine === "open");
   }
 
   private createCamera(): void {
@@ -867,6 +894,7 @@ export class GameScene extends Phaser.Scene {
       sfx: (key, opts) => this.sfx(key, opts),
       holdCaptive: (id, x, y) => this.holdCaptive(id, x, y),
       rescue: (id, x, y) => this.join(id, x, y),
+      openGraine: () => this.openGraine(),
     };
   }
 
@@ -1043,8 +1071,9 @@ export class GameScene extends Phaser.Scene {
 
   override update(time: number, delta: number): void {
     this.arena.update(time, delta);
-    // shadows lean away from the Graine where it shines
-    this.shadows.update(this.lightSeed ? this.arena.seedPos : undefined);
+    // shadows lean away from the Graine where it shines: its room, open
+    const shining = this.graine === "open" && (!this.level || this.level.current.role === "coeur");
+    this.shadows.update(shining ? this.arena.seedPos : undefined);
     this.updateGlows();
     if (this.over) return;
     this.updateZones(time);
@@ -1068,7 +1097,7 @@ export class GameScene extends Phaser.Scene {
       waves: WAVES_PER_TERRITORY,
       hp: this.hp,
       hpMax: PLAYER_MAX,
-      seedHp: this.seedHp,
+      seedHp: this.graine === "open" ? this.seedHp : null,
       seedMax: SEED_MAX,
       loot: this.loot,
       buffs: [

@@ -34,6 +34,8 @@ export interface RunHost {
   holdCaptive(id: CompanionId, x: number, y: number): Phaser.GameObjects.Sprite;
   /** The captive joins at (x, y) with the join tweens and sounds, and is saved for good. */
   rescue(id: CompanionId, x: number, y: number): void;
+  /** The Cœur's Graine leaves its cage: it can be hurt and healed, its life bar shows. */
+  openGraine(): void;
 }
 
 export interface RunFlow {

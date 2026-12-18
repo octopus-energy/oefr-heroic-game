@@ -44,6 +44,7 @@ export function buildLevel(
     wallSheet: def.wallSheet,
   });
   scene.cameras.main.setBackgroundColor(def.voidColor);
+  def.sky?.(scene, map.width, map.height, webgl);
 
   // set-piece characters drawn over the floor (planks, stones...)
   const overlay = def.overlay;
@@ -113,6 +114,14 @@ export function buildLevel(
   const lightsOf = dressings.map((list) => list.flatMap((d) => d.lights ?? []));
   let awake: RoomDressing[] = [];
   const seedRoom = rooms.find((r) => r.role === "coeur") ?? rooms[rooms.length - 1]!;
+  const dais = seedRoom.pieces.find(({ id }) => pieces.get(id)?.anchor === "center");
+  const seedPos = dais
+    ? (() => {
+        const stamp = pieces.get(dais.id)!.stamp;
+        const w = Math.max(...stamp.map((line) => line.length));
+        return { x: (dais.c + w / 2) * T, y: (dais.r + stamp.length / 2) * T };
+      })()
+    : { x: seedRoom.center.x, y: seedRoom.center.y };
 
   return {
     solids: map.solids,
@@ -128,13 +137,16 @@ export function buildLevel(
     get floor() {
       return this.current.area;
     },
-    seedPos: { x: seedRoom.center.x, y: seedRoom.center.y },
+    seedPos,
     isOpen: (x, y) => map.isOpen(x, y),
     roomAt: (x, y) => rooms.find((r) => r.area.contains(x, y)) ?? null,
     wake(room) {
       const near = new Set([room.id, ...room.doors.map((d) => d.to)]);
       lightsOf.forEach((lights, id) => {
         for (const light of lights) light.setVisible(near.has(id));
+      });
+      dressings.forEach((list, id) => {
+        for (const d of list) d.wake?.(near.has(id));
       });
       awake = dressings.filter((_, id) => near.has(id)).flat();
     },

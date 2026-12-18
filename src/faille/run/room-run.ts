@@ -2,14 +2,14 @@ import Phaser from "phaser";
 import { tr, type TextKey } from "../../i18n";
 import { ELITE_PALIER, writeSave } from "../../progress";
 import { TILE_SIZE as T, type PickupKind } from "../../sprites";
-import { ENEMIES, type EnemyKind } from "../enemies";
-import type { Enemy } from "../enemy";
+import { ENEMIES } from "../enemies";
 import { encounterFor, trapLevelAt } from "../level/encounters";
 import type { RoomRole } from "../level/generate";
 import { RUN } from "../level/tuning";
 import type { Level, LevelRoom, LevelTerritoryDef } from "../level/types";
 import { FAILLE_EVENTS, type WaveSpec } from "../types";
-import { rollElite } from "./elite";
+import { Burst } from "./burst";
+import { Heart } from "./heart";
 import { Captive } from "./prison";
 import type { RunFlow, RunHost } from "./types";
 
@@ -18,13 +18,9 @@ import type { RunFlow, RunHost } from "./types";
 // raises its monsters; clearing it opens them again. The Élite is the
 // checkpoint: beaten, it saves the palier and offers to go home. The Prison
 // is a fight against the guards of the territory's captive companion, who
-// must be freed before the prison drains them. The Cœur starts nothing yet
-// (Task 8): it is walked through.
+// must be freed before the prison drains them. The Cœur is the champion's
+// fight for the caged Graine, then its last stand (Heart).
 
-/** The first monster of a fight rises this long after the doors close. */
-const FIRST_SPAWN = 300;
-/** Time between two fissures: one fast burst, a little faster in deeper rooms. */
-const SPAWN_EVERY = { base: 900, perDepth: 60, min: 450 };
 /** The camera eases onto a locked room over this long, ms. */
 const CAMERA_LOCK_MS = 450;
 /** A companion brought in before the doors close lands this far inside the door, px. */
@@ -43,8 +39,8 @@ const ROOM_NAME: Record<RoomRole, TextKey> = {
   coeur: "roomCoeur",
 };
 
-/** Rooms whose doors close on a fight. The Cœur joins in Task 8. */
-const FIGHTS = new Set<RoomRole>(["combat", "prison", "elite"]);
+/** Rooms whose doors close on a fight. */
+const FIGHTS = new Set<RoomRole>(["combat", "prison", "elite", "coeur"]);
 
 /** Rare drops the Trésor may give, one of them per `RUN.treasure.rare`. */
 const RARE: PickupKind[] = ["rosee", "rayon", "brise"];
@@ -63,6 +59,9 @@ export class RoomRun implements RunFlow {
   private readonly treasureRng: Phaser.Math.RandomDataGenerator;
   /** The Prison's captive, when the level has a Prison (set at start, once the scene is up). */
   private prisoner: Captive | null = null;
+  /** The Cœur's flow, when the level has a Cœur (set at start, once the Graine is up). */
+  private heart: Heart | null = null;
+  private readonly fight: Burst;
   private readonly eliteDepth: number;
   private fights = 0;
   private started = false;
@@ -70,9 +69,6 @@ export class RoomRun implements RunFlow {
   private entering: LevelRoom | null = null;
   /** The room whose fight is on, doors closed. */
   private locked: LevelRoom | null = null;
-  private current: WaveSpec | null = null;
-  private queue: EnemyKind[] = [];
-  private nextSpawn = 0;
   private picking = false;
   private camTween: Phaser.Tweens.Tween | null = null;
 
@@ -85,6 +81,7 @@ export class RoomRun implements RunFlow {
     this.rng = new Phaser.Math.RandomDataGenerator([`${opts.seed}/encounters`]);
     this.treasureRng = new Phaser.Math.RandomDataGenerator([`${opts.seed}/treasure`]);
     this.eliteDepth = opts.level.rooms.find((r) => r.role === "elite")?.depth ?? 1;
+    this.fight = new Burst(host);
   }
 
   get encounter(): number {
@@ -97,7 +94,7 @@ export class RoomRun implements RunFlow {
   }
 
   get spec(): WaveSpec | null {
-    return this.current;
+    return this.locked?.role === "coeur" ? (this.heart?.spec ?? null) : this.fight.spec;
   }
 
   get area(): Phaser.Geom.Rectangle {
@@ -131,6 +128,8 @@ export class RoomRun implements RunFlow {
     const meta = host.faille.territory;
     const prison = level.rooms.find((r) => r.role === "prison");
     if (prison) this.prisoner = new Captive(host, prison, meta.companion, this.def.prison);
+    const coeur = level.rooms.find((r) => r.role === "coeur");
+    if (coeur) this.heart = new Heart(host, coeur, this.def, this.rng);
     host.faille.banner(`${meta.name}\n« ${meta.intro} »`, 2400);
   }
 
@@ -148,23 +147,16 @@ export class RoomRun implements RunFlow {
 
     const room = this.locked;
     if (!room) return;
+    // the Cœur ends the run itself: the territory is freed once its surge is held
+    if (room.role === "coeur") return this.heart?.update(time);
     if (room.role === "prison") this.prisoner?.update(time);
-    if (this.queue.length && time > this.nextSpawn) {
-      const kind = this.queue.shift()!;
-      host.spawn(kind, room.area, rollElite(this.current, kind));
-      this.nextSpawn =
-        time + Math.max(SPAWN_EVERY.min, SPAWN_EVERY.base - room.depth * SPAWN_EVERY.perDepth);
-    }
-    if (!this.queue.length && !host.rising() && f.enemies().every((e) => e.def.hazard)) {
-      for (const e of f.enemies()) this.dismissHazard(e);
-      this.cleared(room);
-    }
+    if (this.fight.update(time)) this.cleared(room);
   }
 
   skip(): void {
     if (this.host.over || this.picking || !this.locked) return;
-    this.queue = [];
-    for (const e of this.host.faille.enemies()) e.destroy();
+    if (this.locked.role === "coeur") this.heart?.skip();
+    else this.fight.skip();
   }
 
   choose(goOn: boolean): void {
@@ -204,19 +196,22 @@ export class RoomRun implements RunFlow {
     this.lockCamera(room);
     this.locked = room;
     this.fights++;
-    this.current = encounterFor(
-      room.role === "elite" ? "elite" : room.role === "prison" ? "prison" : "combat",
-      room.depth,
-      room.floor.w * room.floor.h,
-      this.def.family,
-      this.rng,
-    );
-    this.queue = [...this.current.spawns];
-    this.nextSpawn = f.time.now + FIRST_SPAWN;
+    if (room.role === "coeur") this.heart?.start();
+    else
+      this.fight.start(
+        encounterFor(
+          room.role === "elite" ? "elite" : room.role === "prison" ? "prison" : "combat",
+          room.depth,
+          room.floor.w * room.floor.h,
+          this.def.family,
+          this.rng,
+        ),
+        room,
+      );
     for (const c of f.companions()) c.wave(f);
-    if (room.role === "elite") {
-      const boss = this.queue.map((k) => ENEMIES[k]).find((d) => d.rank);
-      f.banner(`${tr("roomElite")}${boss ? `\n${boss.name} !` : ""}`);
+    if (room.role === "elite" || room.role === "coeur") {
+      const boss = this.spec?.spawns.map((k) => ENEMIES[k]).find((d) => d.rank);
+      f.banner(`${tr(ROOM_NAME[room.role])}${boss ? `\n${boss.name} !` : ""}`);
     }
     host.sfx("wave-start");
     f.bus.emit(FAILLE_EVENTS.ROOM, { role: room.role, depth: room.depth });
@@ -230,12 +225,10 @@ export class RoomRun implements RunFlow {
   private gatherTeam(room: LevelRoom): void {
     const f = this.host.faille;
     const p = f.player;
-    const door = room.doors.reduce((a, b) =>
-      Phaser.Math.Distance.Between(a.c * T, a.r * T, p.x, p.y) <
-      Phaser.Math.Distance.Between(b.c * T, b.r * T, p.x, p.y)
-        ? a
-        : b,
-    );
+    // door cells measured and used by their centre
+    const away = (d: { c: number; r: number }) =>
+      Phaser.Math.Distance.Between(d.c * T + T / 2, d.r * T + T / 2, p.x, p.y);
+    const door = room.doors.reduce((a, b) => (away(a) < away(b) ? a : b));
     const a = room.area;
     const x = Phaser.Math.Clamp(door.c * T + T / 2, a.left + TEAM_INSIDE, a.right - TEAM_INSIDE);
     const y = Phaser.Math.Clamp(door.r * T + T / 2, a.top + TEAM_INSIDE, a.bottom - TEAM_INSIDE);
@@ -306,17 +299,10 @@ export class RoomRun implements RunFlow {
     room.cleared = true;
   }
 
-  /** The fight is won: an arena hazard vanishes in a puff, leaving nothing behind. */
-  private dismissHazard(e: Enemy): void {
-    this.host.faille.fx.puffs.explode(12, e.x, e.y + 10);
-    e.destroy();
-  }
-
   private cleared(room: LevelRoom): void {
     const { host } = this;
     const f = host.faille;
     this.locked = null;
-    this.current = null;
     room.cleared = true;
     this.level.doors.open(room);
     this.releaseCamera();

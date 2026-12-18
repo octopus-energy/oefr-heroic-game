@@ -25,6 +25,8 @@ export interface LevelTerritoryDef {
   wallSheet: string;
   /** Overlay tiles of `floorSheet` for set-piece characters ('=' planks...). */
   overlay?: Record<string, number>;
+  /** Drawn once over the whole map, rooms and corridors alike (a fog that must not seam at room edges). */
+  sky?(scene: Phaser.Scene, width: number, height: number, webgl: boolean): void;
   /** Scatters props, pools, decals and lights on one room's free floor (seeded). */
   dress(scene: Phaser.Scene, room: LevelRoom, ctx: DressContext): RoomDressing;
   pieces: SetPiece[];
@@ -53,6 +55,8 @@ export interface RoomDressing {
   zones?: GroundZone[];
   lights?: Phaser.GameObjects.Light[];
   update?(time: number, delta: number): void;
+  /** The room wakes (true) or sleeps (false): emitters and glows only run around Constantine. */
+  wake?(on: boolean): void;
 }
 
 export interface PrisonHook {
@@ -81,6 +85,6 @@ export interface Level extends Arena {
   roomAt(x: number, y: number): LevelRoom | null;
   /** Lights and dressing updates of this room and its neighbours on; every other room off. */
   wake(room: LevelRoom): void;
-  /** Where the Graine stands in the Cœur, centred on the floor. */
+  /** Where the Graine stands in the Cœur: on its centred set piece (the dais), else the floor's centre. */
   seedPos: { x: number; y: number };
 }

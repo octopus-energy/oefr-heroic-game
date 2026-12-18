@@ -21,7 +21,8 @@ export interface HudState {
   waves: number;
   hp: number;
   hpMax: number;
-  seedHp: number;
+  /** Null while the Graine can't be hurt (caged in the Cœur, or not in the room): no bar. */
+  seedHp: number | null;
   seedMax: number;
   loot: Record<PickupKind, number>;
   buffs: string[];
@@ -254,17 +255,7 @@ export class HudScene extends Phaser.Scene {
       }
     }
     // Graine-Lumière bar
-    const x0 = 14 + s.hpMax * 11;
-    const w = 96;
-    const fill = (w * s.seedHp) / s.seedMax;
-    const low = s.seedHp <= s.seedMax * 0.3;
-    g.fillStyle(0x100030).fillRect(x0, 21, w + 2, 9);
-    g.fillStyle(0x2a1f4d).fillRect(x0 + 1, 22, w, 7);
-    g.fillStyle(low ? 0xb02848 : 0xe89a1c).fillRect(x0 + 1, 22, fill, 7);
-    g.fillStyle(low ? 0xff3e68 : 0xffd23f).fillRect(x0 + 1, 22, fill, 5);
-    g.fillStyle(0xfff4b0).fillRect(x0 + 1, 23, fill, 1);
-    if (low && Math.floor(this.time.now / 250) % 2)
-      g.lineStyle(1, 0xff3e68).strokeRect(x0, 21, w + 2, 9);
+    if (s.seedHp !== null) this.drawSeedBar(g, 14 + s.hpMax * 11, s.seedHp, s.seedMax);
 
     this.drawSoundButton(g);
     this.updateCrosshair(s.touch);
@@ -310,6 +301,19 @@ export class HudScene extends Phaser.Scene {
   }
 
   /** A speaker: two waves at full volume, one at half, a cross when muted. */
+  private drawSeedBar(g: Phaser.GameObjects.Graphics, x0: number, hp: number, max: number): void {
+    const w = 96;
+    const fill = (w * hp) / max;
+    const low = hp <= max * 0.3;
+    g.fillStyle(0x100030).fillRect(x0, 21, w + 2, 9);
+    g.fillStyle(0x2a1f4d).fillRect(x0 + 1, 22, w, 7);
+    g.fillStyle(low ? 0xb02848 : 0xe89a1c).fillRect(x0 + 1, 22, fill, 7);
+    g.fillStyle(low ? 0xff3e68 : 0xffd23f).fillRect(x0 + 1, 22, fill, 5);
+    g.fillStyle(0xfff4b0).fillRect(x0 + 1, 23, fill, 1);
+    if (low && Math.floor(this.time.now / 250) % 2)
+      g.lineStyle(1, 0xff3e68).strokeRect(x0, 21, w + 2, 9);
+  }
+
   private drawSoundButton(g: Phaser.GameObjects.Graphics): void {
     const { x, y, width: w, height: h } = this.soundRect;
     g.fillStyle(0x100030, 0.8).fillRect(x, y, w, h);

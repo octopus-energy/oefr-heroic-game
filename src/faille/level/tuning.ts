@@ -4,6 +4,8 @@ export const RUN = {
   combatRooms: [2, 4],
   /** Floor interior of a room in tiles [w, h], min and max (the north faces sit above it). */
   floor: { min: [14, 10], max: [24, 16] },
+  /** The Cœur's floor is at least this big: the champion's arena, with room around the Graine. */
+  coeurFloor: [20, 13],
   /** Layout grid cell in tiles: one room per cell, so rooms never overlap. */
   cell: [30, 24],
   /** Floor width of a corridor in tiles, and its longest straight run. */

@@ -55,6 +55,8 @@ export interface SetPieceSpec {
   required?: RoomRole[];
   /** Most copies per level (default 1). */
   max?: number;
+  /** "center": stamped in the middle of the room's floor (the Graine's dais), never at random. */
+  anchor?: "center";
 }
 
 export type LevelShape = { kind: "full" } | { kind: "short"; to: RoomRole };
@@ -273,9 +275,10 @@ function walkGrid(main: RoomRole[], sides: RoomRole[], rng: Rng): Node[] | null 
 
 /** Random floor sizes, grown so the room's required set pieces fit with room to walk around them. */
 function sizeRooms(nodes: Node[], pieces: SetPieceSpec[], rng: Rng, t: Tuning): void {
-  const { min, max } = t.floor;
+  const { max } = t.floor;
   const margin = 2 * LAYOUT.doorClearance;
   for (const n of nodes) {
+    const min = n.role === "coeur" ? t.coeurFloor : t.floor.min;
     let w = rng.between(min[0], max[0]);
     let h = rng.between(min[1], max[1]);
     for (const p of pieces) {
@@ -515,8 +518,15 @@ function placePieces(
     const [w, h] = pieceSize(p);
     const floor = boxes[room]!.floor;
     const spots: Placed[] = [];
-    for (let r = floor.r; r + h - 1 <= bottom(floor); r++)
-      for (let c = floor.c; c + w - 1 <= right(floor); c++) {
+    const centre = p.anchor === "center";
+    const [r0, r1] = centre
+      ? [floor.r + Math.floor((floor.h - h) / 2), floor.r + Math.floor((floor.h - h) / 2)]
+      : [floor.r, bottom(floor) - h + 1];
+    const [c0, c1] = centre
+      ? [floor.c + Math.floor((floor.w - w) / 2), floor.c + Math.floor((floor.w - w) / 2)]
+      : [floor.c, right(floor) - w + 1];
+    for (let r = r0; r <= r1; r++)
+      for (let c = c0; c <= c1; c++) {
         const rect = { id: p.id, c, r, w, h };
         const clear = grow(rect, LAYOUT.doorClearance);
         if (doors[room]!.some((d) => contains(clear, d.c, d.r))) continue;

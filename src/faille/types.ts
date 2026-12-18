@@ -108,9 +108,9 @@ export interface Faille {
   readonly territory: TerritoryMeta;
   readonly arena: Arena;
   readonly player: Phaser.Physics.Arcade.Sprite;
-  /** Where the Graine is: "open" it can be hurt and healed; "caged" it is there but untouchable (the Cœur's champion phase); "absent" every room but the Cœur. */
-  readonly graine: "open" | "caged" | "absent";
-  /** Null when the Graine is absent. */
+  /** "open": it can be hurt and healed (an arena, the Cœur's surge); "caged": in a level until the Cœur's champion is purified, untouchable. */
+  readonly graine: "open" | "caged";
+  /** The Graine's sprite, on the arena's dais or the Cœur's (null until the scene builds it). */
   readonly lightSeed: Phaser.Physics.Arcade.Sprite | null;
   /** Where `target: "seed"` monsters go: the Graine's feet when open, else Constantine's. */
   objective(): Phaser.Math.Vector2;
