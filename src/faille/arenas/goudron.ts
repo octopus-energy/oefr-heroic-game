@@ -203,11 +203,13 @@ class Marsh {
   readonly lights: Phaser.GameObjects.Light[] = [];
   readonly lamps: Lamp[] = [];
   readonly wisps: Wisp[] = [];
-  /** Emitters and glows that only run while the room is awake. */
-  readonly sleepers: (
-    | Phaser.GameObjects.Particles.ParticleEmitter
-    | Phaser.GameObjects.PointLight
-  )[] = [];
+  /**
+   * What only draws while the room is awake: emitters, glows, the pools' shaders (a draw
+   * call each), animated props. Asleep they hide, and emitters and animations pause.
+   */
+  readonly sleepers: (Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Visible)[] = [];
+  /** Looping tweens on the sleepers, paused with them. */
+  readonly loops: Phaser.Tweens.Tween[] = [];
   /** Pools where oily bubbles pop. */
   readonly bubbleZones: Phaser.Geom.Ellipse[] = [];
   private bubbles: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
@@ -218,15 +220,20 @@ class Marsh {
     readonly ctx: DressContext,
   ) {}
 
-  /** A black water pool (shader, or a flat decal in Canvas): a bog zone. */
+  /**
+   * A black water pool (shader, or a flat decal in Canvas): a bog zone. Only its look
+   * sleeps: the zone keeps slowing whoever wades in.
+   */
   pool(x: number, y: number, w: number, h: number): void {
     const { scene, ctx } = this;
-    if (ctx.webgl) addTarPool(scene, x, y, w, h, ctx.rnd.frac() * 40).setDepth(1.5);
-    else
-      scene.add
-        .image(x, y, "decor", DECOR.tarPuddle)
-        .setScale(w / 26, h / 12)
-        .setDepth(1.5);
+    this.sleepers.push(
+      ctx.webgl
+        ? addTarPool(scene, x, y, w, h, ctx.rnd.frac() * 40).setDepth(1.5)
+        : scene.add
+            .image(x, y, "decor", DECOR.tarPuddle)
+            .setScale(w / 26, h / 12)
+            .setDepth(1.5),
+    );
     this.zones.push({ kind: "bog", x, y, rx: w * 0.38, ry: h * 0.38, slow: MARSH_DRESS.bogSlow });
     this.bubbleZones.push(new Phaser.Geom.Ellipse(x, y, w * 0.6, h * 0.5));
   }
@@ -264,11 +271,13 @@ class Marsh {
         .setFlipX(ctx.rnd.frac() < 0.4),
     );
     if (frame === MARSH_PROP.reeds || frame === MARSH_PROP.cattails)
-      p.play({
-        key: frame === MARSH_PROP.reeds ? "goudron-reeds" : "goudron-cattails",
-        startFrame: ctx.rnd.between(0, 1),
-        frameRate: 1.4 + ctx.rnd.frac(),
-      });
+      this.sleepers.push(
+        p.play({
+          key: frame === MARSH_PROP.reeds ? "goudron-reeds" : "goudron-cattails",
+          startFrame: ctx.rnd.between(0, 1),
+          frameRate: 1.4 + ctx.rnd.frac(),
+        }),
+      );
     if (!flat)
       scene.add
         .image(x, y - 1, "blob-shadow")
@@ -277,12 +286,11 @@ class Marsh {
     if (solid) ctx.addSolid(x, y - 4, 18, 9);
     if (frame === MARSH_PROP.mushrooms && ctx.webgl) {
       const g = scene.add.pointlight(x, y - 10, 0x9fe86a, 14, 0.14, 0.14).setDepth(y + 1);
-      scene.tweens.add({
+      this.loop({
         targets: g,
         intensity: 0.05,
         duration: 1600 + ctx.rnd.between(0, 900),
         yoyo: true,
-        repeat: -1,
         ease: "Sine.easeInOut",
       });
       this.sleepers.push(g);
@@ -355,6 +363,11 @@ class Marsh {
     );
   }
 
+  /** A tween repeating forever on a sleeper, so it pauses with the room. */
+  loop(config: Phaser.Types.Tweens.TweenBuilderConfig): void {
+    this.loops.push(this.scene.tweens.add({ ...config, repeat: -1 }));
+  }
+
   update(time: number): void {
     if (this.bubbleZones.length && time > this.nextBubble) {
       // oily bubbles popping on the pools
@@ -390,10 +403,18 @@ class Marsh {
   wake(on: boolean): void {
     for (const s of this.sleepers) {
       s.setVisible(on);
-      if (s instanceof Phaser.GameObjects.Particles.ParticleEmitter) {
-        if (on) s.resume();
-        else s.pause();
-      }
+      const paused =
+        s instanceof Phaser.GameObjects.Particles.ParticleEmitter
+          ? s
+          : s instanceof Phaser.GameObjects.Sprite
+            ? s.anims
+            : null;
+      if (on) paused?.resume();
+      else paused?.pause();
+    }
+    for (const t of this.loops) {
+      if (on) t.resume();
+      else t.pause();
     }
     for (const w of this.wisps) w.dot.setVisible(on);
   }
@@ -657,12 +678,12 @@ function roomAir(marsh: Marsh, room: LevelRoom): void {
     .setAlpha(alpha)
     .setBlendMode(Phaser.BlendModes.ADD)
     .setDepth(DEPTH.ray);
-  scene.tweens.add({
+  marsh.sleepers.push(ray);
+  marsh.loop({
     targets: ray,
     alpha: alpha * 0.3,
     duration: 4000 + ctx.rnd.between(0, 2000),
     yoyo: true,
-    repeat: -1,
     ease: "Sine.easeInOut",
   });
 }
@@ -746,6 +767,7 @@ const MARSH_PIECES: SetPiece[] = [
             .setDepth(y)
             .play("goudron-pump"),
         );
+        m.sleepers.push(pump);
         ctx.addSolid(x - 4, y - 6, 64, 14);
         // a drum left by the well
         m.prop(MARSH_PROP.drum, at.x + 3.6 * T, at.y + 2.9 * T, true);
@@ -753,7 +775,7 @@ const MARSH_PIECES: SetPiece[] = [
         const red = scene.add
           .pointlight(pump.x + 31, pump.y - 28, 0xff3e68, 14, 0.4, 0.1)
           .setDepth(pump.depth + 1);
-        scene.tweens.add({ targets: red, intensity: 0.05, duration: 500, yoyo: true, repeat: -1 });
+        m.loop({ targets: red, intensity: 0.05, duration: 500, yoyo: true });
         m.sleepers.push(red);
       }),
   },
