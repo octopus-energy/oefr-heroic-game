@@ -19,7 +19,7 @@ describe("RunTracker", () => {
   it("tracks a run: enter, two tries at wave 1, clear, liberate", () => {
     tr.enter("cendres", 1);
     tr.waveStart("cendres", 1);
-    tr.defeat("cendres", 1, "player");
+    tr.defeat("cendres-1", "player");
     tr.enter("cendres", 1); // retry after R
     tr.waveStart("cendres", 1);
     tr.waveCleared("cendres", 1);
@@ -46,8 +46,32 @@ describe("RunTracker", () => {
   });
 
   it("left reports the level and whether it was safe", () => {
-    tr.left("rouille", 2, true);
+    tr.left("rouille-2", true);
     expect(sent).toEqual([["territory_left", { level: "rouille-2", safe: true }]]);
+  });
+
+  it("tracks a room run: two tries at the Élite, then the Cœur", () => {
+    tr.enter("cendres", 1);
+    tr.roomStart("cendres", { role: "elite", depth: 4 });
+    tr.roomStart("cendres", { role: "elite", depth: 4 }); // second try after a defeat
+    tr.roomCleared("cendres", { role: "elite", depth: 4 });
+    tr.roomStart("cendres", { role: "coeur", depth: 5 });
+    expect(sent.slice(1)).toEqual([
+      ["room_start", { level: "cendres-elite", attempt: "1" }],
+      ["room_start", { level: "cendres-elite", attempt: "2" }],
+      ["room_cleared", { level: "cendres-elite", attempts: "2" }],
+      ["room_start", { level: "cendres-coeur", attempt: "1" }],
+    ]);
+  });
+
+  it("names a combat room by its depth", () => {
+    tr.roomStart("goudron", { role: "combat", depth: 2 });
+    expect(sent).toEqual([["room_start", { level: "goudron-combat-2", attempt: "1" }]]);
+  });
+
+  it("tracks a rescue", () => {
+    tr.prisonEnd("sol", true);
+    expect(sent).toEqual([["prison_end", { companion: "sol", rescued: true }]]);
   });
 
   it("sends session_end once", () => {

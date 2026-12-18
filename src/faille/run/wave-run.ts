@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { tr } from "../../i18n";
+import { level, type Level } from "../../analytics/events";
 import { writeSave } from "../../progress";
 import { PALIER_EVERY, WAVES_PER_TERRITORY } from "../../territories";
 import { ENEMIES, type EnemyKind } from "../enemies";
@@ -37,13 +38,21 @@ export class WaveRun implements RunFlow {
   constructor(
     private readonly host: RunHost,
     private readonly def: ArenaTerritoryDef,
-    opts: WaveRunOpts,
+    private readonly opts: WaveRunOpts,
   ) {
     this.wave = Phaser.Math.Clamp(opts.firstWave, 1, WAVES_PER_TERRITORY) - 1;
   }
 
   get encounter(): number {
     return this.wave;
+  }
+
+  get firstWave(): number {
+    return this.opts.firstWave;
+  }
+
+  where(): Level {
+    return level(this.host.tid, this.wave);
   }
 
   get trapLevel(): number {

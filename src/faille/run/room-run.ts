@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { roomLevel, type Level as Where } from "../../analytics/events";
 import { tr, type TextKey } from "../../i18n";
 import { ELITE_PALIER, writeSave } from "../../progress";
 import { TILE_SIZE as T, type PickupKind } from "../../sprites";
@@ -101,6 +102,17 @@ export class RoomRun implements RunFlow {
 
   get encounter(): number {
     return this.fights;
+  }
+
+  // A level resumed at its Cœur counts as wave 2. Under ?room= the Cœur is a test switch,
+  // not a resume, so it reports 1 like a full level.
+  get firstWave(): number {
+    return this.resumed ? 2 : 1;
+  }
+
+  where(): Where {
+    const room = this.locked ?? this.level.current;
+    return roomLevel(this.host.tid, room.role, room.depth);
   }
 
   get trapLevel(): number {

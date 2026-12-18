@@ -1,5 +1,6 @@
 import type Phaser from "phaser";
 import type { HudScene } from "../scenes/HudScene";
+import type { Level } from "../analytics/events";
 import type { SfxKey, SfxOpts } from "../sfx";
 import type { CompanionId, TerritoryMeta, ToolId } from "../territories";
 import type { Companion } from "./companion";
@@ -116,6 +117,10 @@ export interface Faille {
   objective(): Phaser.Math.Vector2;
   readonly webgl: boolean;
   readonly wave: number;
+  /** The wave the run began at: 2 for a level resumed at its Cœur, else 1 (or the saved palier's wave). */
+  readonly firstWave: number;
+  /** The level the player is in right now (a wave, or a room), for analytics. */
+  where(): Level;
   /** Trap strength for this wave: discreet (0.25) on wave 1, rising, permanent (1) on wave 3. */
   readonly trapLevel: number;
   /** Accessibility option: soften control inversion and screen blur. */

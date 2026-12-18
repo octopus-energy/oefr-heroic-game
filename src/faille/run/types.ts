@@ -1,4 +1,5 @@
 import type Phaser from "phaser";
+import type { Level } from "../../analytics/events";
 import type { Save } from "../../progress";
 import type { SfxKey, SfxOpts } from "../../sfx";
 import type { PickupKind } from "../../sprites";
@@ -42,6 +43,10 @@ export interface RunHost {
 export interface RunFlow {
   /** f.wave: encounters started this run (waves in WaveRun, fights in RoomRun). Companions come back 2 later. */
   readonly encounter: number;
+  /** The wave the run began at: above 1 when it resumes. */
+  readonly firstWave: number;
+  /** The wave or room being played, as analytics names it. */
+  where(): Level;
   readonly trapLevel: number;
   /** Elite share and reinforced flag of the current fight, for addEnemy. */
   readonly spec: WaveSpec | null;

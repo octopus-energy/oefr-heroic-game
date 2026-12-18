@@ -23,6 +23,8 @@ import type { Level, LevelTerritoryDef } from "../faille/level/types";
 import { rollElite } from "../faille/run/elite";
 import { RoomRun } from "../faille/run/room-run";
 import type { RunFlow, RunHost } from "../faille/run/types";
+import { roomMusic } from "../room-music";
+import type { RoomRole } from "../faille/level/generate";
 import { WaveRun } from "../faille/run/wave-run";
 import { tr, type TextKey } from "../i18n";
 import { addCameraFx, isWebGL, lit } from "../fx/render";
@@ -425,6 +427,10 @@ export class GameScene extends Phaser.Scene {
       get wave() {
         return g().run.encounter;
       },
+      get firstWave() {
+        return g().run.firstWave;
+      },
+      where: () => this.run.where(),
       get trapLevel() {
         return g().run.trapLevel;
       },
@@ -719,11 +725,13 @@ export class GameScene extends Phaser.Scene {
    * rings alone.
    */
   private bindMusic(): void {
-    let wave = this.run.encounter + 1;
+    // a level starts calm; a wave run starts on the tier of its first wave
+    let key = this.level
+      ? roomMusic(this.tid, "entree", 0)
+      : territoryMusic(this.tid, this.run.encounter + 1);
     let ended = false;
     const play = () => {
       if (ended) return;
-      const key = territoryMusic(this.tid, wave);
       if (key) startMusic(this, key);
       else stopMusic(this);
     };
@@ -732,7 +740,12 @@ export class GameScene extends Phaser.Scene {
       stopMusic(this, ms);
     };
     this.bus.on(FAILLE_EVENTS.WAVE, (w: number) => {
-      wave = w;
+      key = territoryMusic(this.tid, w);
+      play();
+    });
+    // a level follows its rooms: the first combat stays calm, the Cœur gets the top tier
+    this.bus.on(FAILLE_EVENTS.ROOM, (room: { role: RoomRole; depth: number }) => {
+      key = roomMusic(this.tid, room.role, room.depth);
       play();
     });
     this.bus.on(FAILLE_EVENTS.DEFEAT, end(2000));

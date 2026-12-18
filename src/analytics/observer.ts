@@ -1,9 +1,10 @@
 import Phaser from "phaser";
+import type { RoomRole } from "../faille/level/generate";
 import { FAILLE_EVENTS, type DefeatCause } from "../faille/types";
 import { PLAY_MESSAGE } from "../play-layer";
 import { loadSave } from "../progress";
 import type { GameScene } from "../scenes/GameScene";
-import { TERRITORY_ORDER, type TerritoryId } from "../territories";
+import { TERRITORY_ORDER, type CompanionId, type TerritoryId } from "../territories";
 import { Attempts, PlayClock, type KeyValueStore } from "./session";
 import { analyticsMode, createSink, startPageViews } from "./sink";
 import { RunTracker } from "./tracker";
@@ -25,11 +26,19 @@ export function startAnalytics(game: Phaser.Game): void {
     scene.events.on(Phaser.Scenes.Events.CREATE, () => {
       const f = scene.faille;
       const t = f.territory.id;
-      tracker.enter(t, f.wave + 1);
+      // a level resumed at its Cœur counts as wave 2; under ?room= the switch decides, so
+      // the first wave is whatever the flow reports (1 unless a palier is saved)
+      tracker.enter(t, f.firstWave);
       f.bus.on(FAILLE_EVENTS.WAVE, (wave: number) => tracker.waveStart(t, wave));
       f.bus.on(FAILLE_EVENTS.CLEARED, (wave: number) => tracker.waveCleared(t, wave));
-      f.bus.on(FAILLE_EVENTS.DEFEAT, (cause: DefeatCause) => tracker.defeat(t, f.wave, cause));
-      f.bus.on(FAILLE_EVENTS.LEFT, (safe: boolean) => tracker.left(t, f.wave, safe));
+      type Room = { role: RoomRole; depth: number };
+      f.bus.on(FAILLE_EVENTS.ROOM, (room: Room) => tracker.roomStart(t, room));
+      f.bus.on(FAILLE_EVENTS.ROOM_CLEARED, (room: Room) => tracker.roomCleared(t, room));
+      f.bus.on(FAILLE_EVENTS.PRISON, (id: CompanionId, rescued: boolean) =>
+        tracker.prisonEnd(id, rescued),
+      );
+      f.bus.on(FAILLE_EVENTS.DEFEAT, (cause: DefeatCause) => tracker.defeat(f.where(), cause));
+      f.bus.on(FAILLE_EVENTS.LEFT, (safe: boolean) => tracker.left(f.where(), safe));
       f.bus.on(FAILLE_EVENTS.LIBERATED, () => tracker.liberated(t));
     });
   });
