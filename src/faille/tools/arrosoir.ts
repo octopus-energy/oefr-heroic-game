@@ -146,7 +146,11 @@ export const ARROSOIR: ToolDef = {
         healText(f, c.x, c.y - 14, HEAL.companion);
       }
     const seed = f.lightSeed;
-    if (Phaser.Math.Distance.BetweenPoints(seed, p) < RAIN_RADIUS * 1.8) {
+    if (
+      seed &&
+      f.graine === "open" &&
+      Phaser.Math.Distance.BetweenPoints(seed, p) < RAIN_RADIUS * 1.8
+    ) {
       f.healSeed(HEAL.seed);
       healText(f, seed.x, seed.y - 26, HEAL.seed);
     }

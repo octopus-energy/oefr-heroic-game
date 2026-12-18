@@ -34,12 +34,16 @@ function mostWounded(f: Faille): { x: number; y: number; heal: () => void } | nu
       y: f.player.y,
       heal: () => f.healPlayer(HEAL.player),
     },
-    {
-      k: f.seedLife,
-      x: f.lightSeed.x,
-      y: f.lightSeed.y,
-      heal: () => f.healSeed(HEAL.seed),
-    },
+    ...(f.graine === "open" && f.lightSeed
+      ? [
+          {
+            k: f.seedLife,
+            x: f.lightSeed.x,
+            y: f.lightSeed.y,
+            heal: () => f.healSeed(HEAL.seed),
+          },
+        ]
+      : []),
     ...f
       .companions()
       .filter((c) => !c.out)

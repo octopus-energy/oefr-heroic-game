@@ -102,7 +102,12 @@ export interface Faille {
   readonly territory: TerritoryMeta;
   readonly arena: Arena;
   readonly player: Phaser.Physics.Arcade.Sprite;
-  readonly lightSeed: Phaser.Physics.Arcade.Sprite;
+  /** Where the Graine is: "open" it can be hurt and healed; "caged" it is there but untouchable (the Cœur's champion phase); "absent" every room but the Cœur. */
+  readonly graine: "open" | "caged" | "absent";
+  /** Null when the Graine is absent. */
+  readonly lightSeed: Phaser.Physics.Arcade.Sprite | null;
+  /** Where `target: "seed"` monsters go: the Graine's feet when open, else Constantine's. */
+  objective(): Phaser.Math.Vector2;
   readonly webgl: boolean;
   readonly wave: number;
   /** Trap strength for this wave: discreet (0.25) on wave 1, rising, permanent (1) on wave 3. */
@@ -192,7 +197,7 @@ export interface Arena {
   /** Walkable interior (feet positions). */
   floor: Phaser.Geom.Rectangle;
   /** Where the Graine-Lumière stands. */
-  seedPos: { x: number; y: number };
+  seedPos?: { x: number; y: number };
   /** Zones present from the start (tar pools...). */
   zones: GroundZone[];
   /** True when (x, y) is open floor, away from walls and props. */

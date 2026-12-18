@@ -120,7 +120,7 @@ export class Companion extends Phaser.Physics.Arcade.Sprite {
     if (this.out) return;
     const anchor =
       f.order === "protege"
-        ? new Phaser.Math.Vector2(f.lightSeed.x, f.lightSeed.y + 30)
+        ? f.objective().add({ x: 0, y: 10 })
         : new Phaser.Math.Vector2(f.player.x, f.player.y);
     const sight = f.order === "attaque" ? 1e9 : SIGHT;
     if (

@@ -122,8 +122,8 @@ function burst(f: Faille, x: number, y: number): void {
   f.shake(120, 0.005);
   const p = f.player;
   if (Phaser.Math.Distance.Between(x, y, p.x, p.y + 6) < BURST.radius) f.hurtPlayer(1, { x, y });
-  const s = f.lightSeed;
-  if (Phaser.Math.Distance.Between(x, y, s.x, s.y + 12) < BURST.radius + 10) f.damageSeed(2);
+  const s = f.objective();
+  if (Phaser.Math.Distance.Between(x, y, s.x, s.y - 8) < BURST.radius + 10) f.damageSeed(2);
   for (const c of f.companions()) if (dist(c, { x, y }) < BURST.radius) c.hurt(1, f);
   for (const d of f.defences()) if (dist(d, { x, y }) < BURST.radius) d.hurt(2);
 }
@@ -191,7 +191,7 @@ const pouffeur: EnemyDef = {
       return true;
     }
     const p = { x: f.player.x, y: f.player.y + 6 };
-    const s = { x: f.lightSeed.x, y: f.lightSeed.y + 20 };
+    const s = f.objective();
     const dp = dist(e, p);
     const ds = dist(e, s);
     if (Math.min(dp, ds) < BURST.trigger) {
@@ -350,16 +350,12 @@ const PHASE = { drift: 0, inhaleWarn: 1, inhale: 2, blowWarn: 3, blow: 4 } as co
 
 /** Drift along a circle around the Graine: bosses don't come to her. */
 function orbit(e: Enemy, f: Faille, radius: number, speed: number, delta: number): void {
-  e.vars.orbitA =
-    (e.vars.orbitA ?? Math.atan2(e.y - f.lightSeed.y, e.x - f.lightSeed.x)) + delta * 0.00018;
+  const o = f.objective();
+  e.vars.orbitA = (e.vars.orbitA ?? Math.atan2(e.y - (o.y - 20), e.x - o.x)) + delta * 0.00018;
   const b = f.arena.floor;
-  const tx = Phaser.Math.Clamp(
-    f.lightSeed.x + Math.cos(e.vars.orbitA) * radius,
-    b.left + 30,
-    b.right - 30,
-  );
+  const tx = Phaser.Math.Clamp(o.x + Math.cos(e.vars.orbitA) * radius, b.left + 30, b.right - 30);
   const ty = Phaser.Math.Clamp(
-    f.lightSeed.y + 10 + Math.sin(e.vars.orbitA) * radius * 0.7,
+    o.y - 10 + Math.sin(e.vars.orbitA) * radius * 0.7,
     b.top + 30,
     b.bottom - 20,
   );

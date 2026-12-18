@@ -546,7 +546,7 @@ const wagonnet: EnemyDef = {
 /** Embers fall from the roof where the floor glows, and light fires; some hatch as Escarbilles. */
 function emberRain(f: Faille, e: Enemy): void {
   const p = f.player;
-  const s = f.lightSeed;
+  const s = f.objective().add({ x: 0, y: -20 }); // the Graine's centre
   const b = f.arena.floor;
   const spots: [number, number][] = [[p.x, p.y + 10]];
   for (let i = 1; i < MINEUR.rainDrops; i++) {
@@ -696,7 +696,7 @@ const mineur: EnemyDef = {
     const d = to.length() || 1;
     to.scale(1 / d);
     if (d < MINEUR.keep) to.negate();
-    const s = f.lightSeed;
+    const s = f.objective().add({ x: 0, y: -20 }); // the Graine's centre
     const ds = Phaser.Math.Distance.Between(e.x, e.y, s.x, s.y);
     if (ds < MINEUR.seedGap)
       to.add(new Phaser.Math.Vector2(e.x - s.x, e.y - s.y).normalize().scale(1.5)).normalize();

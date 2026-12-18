@@ -343,8 +343,8 @@ export function oilGeyser(f: Faille, x: number, y: number, r = 24, warn = 1000):
 // Shared helpers
 // -----------------------------------------------------------------------------
 
-/** Where the foot of the Graine-Lumière is. */
-const seedFoot = (f: Faille) => f.arena.seedPos;
+/** Where the foot of the Graine-Lumière is (Constantine's when she is not there). */
+const seedFoot = (f: Faille) => f.objective();
 
 /** Bosses stop short of the Graine; true when this one must stay put. */
 function keepOff(e: Enemy, f: Faille): boolean {

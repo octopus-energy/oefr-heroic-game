@@ -124,7 +124,7 @@ export const ONDINE: CompanionDef = {
   // Raz-de-marée: a wave runs out from the Graine-Lumière and throws every enemy outwards
   special(c, f) {
     const scene = f.scene;
-    const o = f.arena.seedPos;
+    const o = f.objective().add({ x: 0, y: -2 }); // the dais centre
     f.banner("Raz-de-marée !", 900);
     f.screenFlash([0.6, 1, 0.95], 0.25, 500);
     f.shake(500, 0.005);

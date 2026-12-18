@@ -124,6 +124,8 @@ export class GameScene extends Phaser.Scene {
   private arena!: Arena;
   private player!: Phaser.Physics.Arcade.Sprite;
   private lightSeed!: Phaser.Physics.Arcade.Sprite;
+  /** Always open for now: the Graine is in every room of a territory. */
+  private graine: "open" | "caged" | "absent" = "open";
   private seeds!: Phaser.Physics.Arcade.Group;
   private shots!: Phaser.Physics.Arcade.Group;
   private enemies!: Phaser.Physics.Arcade.Group;
@@ -215,7 +217,7 @@ export class GameScene extends Phaser.Scene {
     this.arena = this.tdef.buildArena(this);
     this.zones = [...this.arena.zones];
     this.shadows = new Shadows(this);
-    const { x: cx, y: cy } = this.arena.seedPos;
+    const { x: cx, y: cy } = this.arena.seedPos!;
 
     this.lightSeed = this.physics.add
       .staticSprite(cx, cy - 18, "light-seed")
@@ -291,6 +293,7 @@ export class GameScene extends Phaser.Scene {
     this.trap = null;
     this.rising = 0;
     this.zones = [];
+    this.graine = "open";
     this.defences = [];
     this.flowers = [];
     this.husks = [];
@@ -348,9 +351,13 @@ export class GameScene extends Phaser.Scene {
       get player() {
         return g().player;
       },
+      get graine() {
+        return g().graine;
+      },
       get lightSeed() {
         return g().lightSeed;
       },
+      objective: () => this.objective(),
       get webgl() {
         return g().webgl;
       },
@@ -367,7 +374,7 @@ export class GameScene extends Phaser.Scene {
         return g().hp / PLAYER_MAX;
       },
       get seedLife() {
-        return g().seedHp / SEED_MAX;
+        return g().graine === "open" ? g().seedHp / SEED_MAX : 1;
       },
       get hud() {
         return g().hud;
@@ -397,6 +404,7 @@ export class GameScene extends Phaser.Scene {
       },
       damageSeed: (dmg) => this.damageSeed(dmg),
       healSeed: (n) => {
+        if (this.graine !== "open") return;
         this.seedHp = Math.min(SEED_MAX, this.seedHp + n);
       },
       // these may be called every frame: the sound only marks the start of the effect
@@ -518,7 +526,7 @@ export class GameScene extends Phaser.Scene {
       ),
     };
     // golden pollen orbiting the Graine-Lumière
-    const s = this.arena.seedPos;
+    const s = this.arena.seedPos!;
     this.add
       .particles(s.x, s.y - 26, "fx", {
         frame: [FX.dot, FX.twinkle],
@@ -566,6 +574,7 @@ export class GameScene extends Phaser.Scene {
     });
     P.overlap(this.lightSeed, this.shots, (_s, o) => {
       const s = o as Phaser.Physics.Arcade.Sprite;
+      if (this.graine !== "open") return;
       this.popShot(s);
       this.damageSeed((s.getData("damage") as number) ?? 1);
     });
@@ -582,7 +591,7 @@ export class GameScene extends Phaser.Scene {
     lit(this.player);
     lit(this.lightSeed);
     if (!this.webgl) return;
-    const { x, y } = this.arena.seedPos;
+    const { x, y } = this.arena.seedPos!;
     this.seedLight = this.lights.addLight(x, y - 10, 300, 0xffd27a, 1.3, 90);
     this.seedGlow = this.add
       .pointlight(x, y - 38, 0xffd23f, 22, 0.25, 0.1)
@@ -1308,8 +1317,9 @@ export class GameScene extends Phaser.Scene {
       tx = d.x;
       ty = d.y;
     } else {
-      tx = this.lightSeed.x;
-      ty = this.lightSeed.y + 20;
+      const o = this.objective();
+      tx = o.x;
+      ty = o.y;
     }
     const to = new Phaser.Math.Vector2(tx - e.x, ty - e.y);
     // dazzled: wander off
@@ -1595,7 +1605,15 @@ export class GameScene extends Phaser.Scene {
     if (dmg > 0) this.hurtPlayer(dmg, e);
   }
 
+  /** The Graine's feet when it is open, else Constantine's. */
+  private objective(): Phaser.Math.Vector2 {
+    return this.graine === "open"
+      ? new Phaser.Math.Vector2(this.lightSeed.x, this.lightSeed.y + 20)
+      : new Phaser.Math.Vector2(this.player.x, this.player.y + 6);
+  }
+
   private onEnemyTouchSeed(e: Enemy): void {
+    if (this.graine !== "open") return;
     if (e.def.onTouchSeed?.(e, this.faille)) return;
     if (this.time.now < e.nextBite) return;
     e.nextBite = this.time.now + 1000;
@@ -1638,7 +1656,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private damageSeed(dmg: number): void {
-    if (this.over) return;
+    if (this.over || this.graine !== "open") return;
     this.seedHp = Math.max(0, this.seedHp - dmg);
     this.sfx("seed-hit");
     if (this.seedHp > 0 && this.seedHp <= SEED_LOW) this.sfx("seed-low");

@@ -2,7 +2,7 @@ import Phaser from "phaser";
 import { lit } from "../../fx/render";
 import { addTarPool } from "../../fx/shaders";
 import { addLabel } from "../../ui";
-import { MARSH_FX, MARSH_ISLETS, onIslet } from "../arenas/goudron";
+import { MARSH_FX, onIslet } from "../arenas/goudron";
 import type { Enemy, EnemyDef } from "../enemy";
 import type { Faille, GroundZone } from "../types";
 
@@ -543,13 +543,14 @@ function bombs(f: Faille, e: Enemy, enraged: boolean): void {
       const a = Math.random() * Math.PI * 2;
       const d = i === 0 ? 0 : Phaser.Math.Between(45, 110);
       const onSeed = i === n - 1 && n > 2;
+      const o = f.objective();
       const tx = Phaser.Math.Clamp(
-        (onSeed ? f.lightSeed.x : p.x) + Math.cos(a) * d,
+        (onSeed ? o.x : p.x) + Math.cos(a) * d,
         b.left + 12,
         b.right - 12,
       );
       const ty = Phaser.Math.Clamp(
-        (onSeed ? f.lightSeed.y + 30 : p.y + 10) + Math.sin(a) * d * 0.7,
+        (onSeed ? o.y + 10 : p.y + 10) + Math.sin(a) * d * 0.7,
         b.top + 10,
         b.bottom - 6,
       );
@@ -690,7 +691,7 @@ function tide(f: Faille, e: Enemy, enraged: boolean): void {
   for (const t of patches) f.telegraph({ x: t.x, y: t.y, r: rx }, GLUANT.tideWarnMs, 0x8f80ff);
   // the islets glow green: the safe ground
   const safe = scene.add.graphics().setDepth(2.6).setBlendMode(Phaser.BlendModes.ADD);
-  const islets = MARSH_ISLETS.filter((i) => inPatch(i.x, i.y));
+  const islets = f.zones.filter((z) => z.kind === "islet").filter((i) => inPatch(i.x, i.y));
   const drawSafe = (a: number) => {
     safe.clear();
     for (const i of islets) {
@@ -718,7 +719,7 @@ function tide(f: Faille, e: Enemy, enraged: boolean): void {
       callback: () => {
         const p = f.player;
         const feetY = p.y + 10;
-        if (!inPatch(p.x, feetY) || onIslet(p.x, feetY)) return;
+        if (!inPatch(p.x, feetY) || onIslet(f, p.x, feetY)) return;
         f.slowPlayer(0.45, 150);
         if (f.time.now > nextHurt) {
           nextHurt = f.time.now + GLUANT.tideHurtEvery;
@@ -753,7 +754,7 @@ function pickTidePatches(f: Faille): TidePatch[] {
     const y = p.y + 10 + Math.sin(a) * d * TIDE_SQUASH;
     if (x < b.left + r * 0.5 || x > b.right - r * 0.5) continue;
     if (y < b.top + r * 0.4 || y > b.bottom - r * 0.4) continue;
-    if (!f.arena.isOpen(x, y) || onIslet(x, y)) continue;
+    if (!f.arena.isOpen(x, y) || onIslet(f, x, y)) continue;
     if (patches.some((t) => Phaser.Math.Distance.Between(t.x, t.y, x, y) < r * 1.6)) continue;
     patches.push({ x, y });
   }
@@ -796,7 +797,7 @@ function floodVisual(f: Faille, patches: TidePatch[]): { recede(): void } {
       const d = Math.sqrt(Math.random());
       const x = t.x + Math.cos(a) * d * GLUANT.tideRadius;
       const y = t.y + Math.sin(a) * d * GLUANT.tideRadius * TIDE_SQUASH;
-      if (!onIslet(x, y)) f.fx.drops.explode(1, x, y);
+      if (!onIslet(f, x, y)) f.fx.drops.explode(1, x, y);
     },
   });
   return {

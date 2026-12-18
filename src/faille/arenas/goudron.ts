@@ -108,16 +108,11 @@ const ISLETS: [c: number, r: number, v: number][] = [
 /** Walkable top of an islet around its centre, in pixels. */
 const ISLET_R = { x: 36, y: 15 };
 
-/** The islets in world pixels: the Grand Gluant's tide spares them. */
-export const MARSH_ISLETS = ISLETS.map(([c, r]) => ({
-  x: c * T,
-  y: r * T,
-  rx: ISLET_R.x,
-  ry: ISLET_R.y,
-}));
-
-export function onIslet(x: number, y: number): boolean {
-  return MARSH_ISLETS.some((i) => ((x - i.x) / i.rx) ** 2 + ((y - i.y) / i.ry) ** 2 < 1);
+/** Whether a point stands on an islet (a zone of kind "islet"): the Grand Gluant's tide spares them. */
+export function onIslet(f: Faille, x: number, y: number): boolean {
+  return f.zones.some(
+    (z) => z.kind === "islet" && ((x - z.x) / z.rx) ** 2 + ((y - z.y) / z.ry) ** 2 < 1,
+  );
 }
 
 /**
@@ -298,6 +293,7 @@ export function buildGoudronArena(scene: Phaser.Scene): Arena {
 
   // --- Islets ---------------------------------------------------------------
   for (const [c, r, v] of ISLETS) {
+    zones.push({ kind: "islet", x: c * T, y: r * T, rx: ISLET_R.x, ry: ISLET_R.y });
     lit(
       scene.add
         .image(c * T, r * T + 2, "goudron-island", v)
@@ -603,9 +599,14 @@ function createPuddleTrap(f: Faille): Trap {
       const y = near
         ? p.y + 10 + Math.sin(a) * d * 0.7
         : Phaser.Math.Between(b.top + 20, b.bottom - 16);
-      if (!b.contains(x, y) || !f.arena.isOpen(x, y) || onIslet(x, y)) continue;
-      if (Phaser.Math.Distance.Between(x, y, f.lightSeed.x, f.lightSeed.y + 20) < 50) continue;
-      if (f.zones.some((z) => Phaser.Math.Distance.Between(x, y, z.x, z.y) < z.rx + r)) continue;
+      if (!b.contains(x, y) || !f.arena.isOpen(x, y) || onIslet(f, x, y)) continue;
+      if (Phaser.Math.Distance.Between(x, y, f.objective().x, f.objective().y) < 50) continue;
+      if (
+        f.zones.some(
+          (z) => z.kind !== "islet" && Phaser.Math.Distance.Between(x, y, z.x, z.y) < z.rx + r,
+        )
+      )
+        continue;
       return new Phaser.Math.Vector2(x, y);
     }
     return null;
