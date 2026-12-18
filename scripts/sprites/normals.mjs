@@ -2,6 +2,8 @@
 // Sprites: a rounded dome from the distance to the silhouette edge, plus detail
 // from brightness. Tiles: height from brightness (seams sink, rims rise).
 // Faces: same, tilted towards the camera (vertical walls in 3/4 view).
+// Overlays: like tiles, but cut out over the ground below, so they neither wrap
+// nor slope down to their transparent edge.
 
 import { Img, sheet } from "./core.mjs";
 
@@ -50,9 +52,14 @@ function normalOf(img, mode = "sprite") {
   } else {
     for (let i = 0; i < w * h; i++) H[i] = lum(i);
   }
-  const wrap = mode !== "sprite";
-  const at = (x, y) => {
+  const wrap = mode === "tile" || mode === "face";
+  const at = (x, y, fallback) => {
     if (wrap) return H[((y + h) % h) * w + ((x + w) % w)];
+    if (mode === "overlay") {
+      const cx = Math.min(w - 1, Math.max(0, x));
+      const cy = Math.min(h - 1, Math.max(0, y));
+      return solid(cy * w + cx) ? H[cy * w + cx] : fallback;
+    }
     if (x < 0 || y < 0 || x >= w || y >= h) return 0;
     return H[y * w + x];
   };
@@ -64,8 +71,8 @@ function normalOf(img, mode = "sprite") {
         out.set(x, y, [128, 128, 255, 255]);
         continue;
       }
-      let nx = -(at(x + 1, y) - at(x - 1, y)) * s;
-      let ny = (at(x, y + 1) - at(x, y - 1)) * s;
+      let nx = -(at(x + 1, y, H[i]) - at(x - 1, y, H[i])) * s;
+      let ny = (at(x, y + 1, H[i]) - at(x, y - 1, H[i])) * s;
       let nz = 1;
       // faces stand vertical in 3/4 view: tilt them towards the camera
       if (mode === "face" || (img.faceFrom !== undefined && y >= img.faceFrom)) ny -= 1.2;

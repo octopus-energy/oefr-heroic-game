@@ -1,12 +1,25 @@
 import Phaser from "phaser";
-import { addCap, addContactShadows } from "../autotile";
+import { addCap, addContactShadows, neighbourMask } from "../autotile";
 import { addCameraFx, isWebGL, lit } from "../fx/render";
 import { addSky, addWater } from "../fx/shaders";
 import { Shadows } from "../fx/shadows";
 import { createMoveKeys, facing, readMove, type Dir, type MoveKeys } from "../input";
 import { isUnlocked, loadSave, urlFlags, type Save } from "../progress";
 import { playSfx } from "../sfx";
-import { FX, PLANT, PROP, RIFT, TILE, TILE_SIZE as T, VILLAGE } from "../sprites";
+import {
+  BIG,
+  FURN,
+  FX,
+  GROUND,
+  HOUSE,
+  PLANT,
+  PROP,
+  RIFT,
+  TILE,
+  TILE_SIZE as T,
+  TREE,
+  VILLAGE,
+} from "../sprites";
 import { onResize } from "../layout";
 import {
   TERRITORIES,
@@ -20,28 +33,35 @@ import type { TouchBinding, TouchScene } from "./TouchScene";
 
 // Le Sanctuaire: the village around l'Arbre-Mère, in 3/4 view like the Faille
 // Noire. A grassy terrace and its cliff close the north, a waterfall feeds the
-// pond, cottages smoke, wheat sways, butterflies and birds pass by.
+// pond, cottages smoke, the Moulin-Chanteur turns over the wheat, hens peck in
+// their yard, butterflies and birds pass by.
 //
-//   T raised terrace   c cliff face   # hedge   . village ground
+//   T raised terrace   c cliff face   # hedge   . lawn
+//   = dirt path        o cobbles      s tilled soil   f fence
 const MAP = [
-  "TTTTTTTTTTTTTTTTTTTTTTTTTTTT",
-  "TTTTTTTTTTTTTTTTTTTTTTTTTTTT",
-  "cccccccccccccccccccccccccccc",
-  "#..........................#",
-  "#..........................#",
-  "#..........................#",
-  "#..........................#",
-  "#..........................#",
-  "#..........................#",
-  "#..........................#",
-  "#..........................#",
-  "#..........................#",
-  "#..........................#",
-  "#..........................#",
-  "#..........................#",
-  "#..........................#",
-  "#..........................#",
-  "#############..#############",
+  "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+  "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+  "cccccccccccccccccccccccccccccccccc",
+  "#................................#",
+  "#...........==========...........#",
+  "#...............==...............#",
+  "#...............==...............#",
+  "#...............==...............#",
+  "#..............oooo..............#",
+  "#.............oooooo.............#",
+  "#..=.....=....oooooo..=..........#",
+  "#=============oooooo=============#",
+  "#....=........oooooo....=........#",
+  "#.fff=fff......oooo.....=........#",
+  "#.fsssssf.......==....ff=fffffff.#",
+  "#.fsssssf.......==....f........f.#",
+  "#.fsssssf.......==....f........f.#",
+  "#.fffffff.......==....f........f.#",
+  "#...............==....f........f.#",
+  "#...............==....ffffffffff.#",
+  "#...............==...............#",
+  "#...............==...............#",
+  "################==################",
 ];
 const COLS = MAP[0]!.length;
 const ROWS = MAP.length;
@@ -50,33 +70,134 @@ const H = ROWS * T;
 
 const cell = (c: number, r: number): string => MAP[r]?.[c] ?? "#";
 const isHedge = (c: number, r: number): boolean => cell(c, r) === "#";
+const isFence = (c: number, r: number): boolean => cell(c, r) === "f";
 
-type Rect = [c0: number, r0: number, c1: number, r1: number];
-// Ground features, in tiles (inclusive)
-const PLAZA: Rect = [11, 7, 16, 11];
-const PATHS: Rect[] = [
-  [9, 4, 18, 4], // the parvis in front of the Brèches
-  [13, 5, 14, 6], // parvis to the plaza
-  [13, 12, 14, 17], // plaza to the gate
-  [1, 9, 10, 9], // west road
-  [17, 9, 26, 9], // east road
-  [4, 7, 4, 8], // NW cottage door
-  [22, 14, 22, 15], // SE cottage door
-  [15, 15, 22, 15],
+// Ground overlays on the grass, bottom to top. The path runs under the plaza,
+// so a band of dirt shows round the cobbles; past the gate it leaves the map.
+const GROUND_LAYERS: { base: number; depth: number; on: (c: number, r: number) => boolean }[] = [
+  { base: GROUND.path, depth: 0.2, on: (c, r) => r >= ROWS || "=o".includes(cell(c, r)) },
+  { base: GROUND.soil, depth: 0.3, on: (c, r) => cell(c, r) === "s" },
+  { base: GROUND.cobble, depth: 0.4, on: (c, r) => cell(c, r) === "o" },
 ];
-const inRect = (c: number, r: number, [c0, r0, c1, r1]: Rect): boolean =>
-  c >= c0 && c <= c1 && r >= r0 && r <= r1;
+
 // Features in pixels
-const POND = { x: 19 * T, y: 3 * T, w: 192, h: 128 };
-const FIELD = { x: 2 * T, y: 11 * T, w: 192, h: 128 };
+const POND = { x: 25 * T, y: 3 * T, w: 192, h: 128 };
+const FIELD = { x: 2 * T, y: 18 * T, w: 192, h: 128 };
+/** The hen yard's inside, where the hens wander. */
+const YARD = { x: 23 * T + 8, y: 15 * T + 8, w: 8 * T - 16, h: 4 * T - 12 };
 // The Brèches stand against the cliff, one per territory in TERRITORY_ORDER,
 // left to right: x of each arch's centre, and the y of their sills.
-const RIFT_X = [332, 408, 484, 560];
+const RIFT_X = [430, 506, 582, 658];
 const RIFT_Y = 150;
 /** Half width of the mouth: Constantine enters when her feet reach the sill inside it. */
 const MOUTH = 12;
 /** How close Constantine must come for a Brèche to show its name. */
 const LABEL_RANGE = 90;
+
+// Cottages: [tile column of the door, roof]. Each stands on row 10, its door
+// opening onto a path down to the road.
+const HOUSES: [col: number, roof: number][] = [
+  [3, HOUSE.coral],
+  [9, HOUSE.moss],
+  [22, HOUSE.data],
+];
+// Image anchors: the feet line of each sheet, as a fraction of the frame height
+const HOUSE_FEET = 122 / 128;
+const MILL_FEET = 168 / 176;
+const MOTHER_FEET = 166 / 176;
+const TREE_FEET = 104 / 112;
+const FURN_FEET = 44 / 48;
+const BIG_FEET = 74 / 80;
+
+/** [x, y] in tiles of a thing's feet, then its blocking footprint in pixels (0 = none). */
+type Placement = [frame: number, c: number, r: number, solidW: number, solidH: number];
+
+// Village trees and the oaks on the terrace above the cliff
+const TREES: [frame: number, c: number, r: number][] = [
+  [TREE.cherry, 31.6, 9.7],
+  [TREE.cherry, 20.4, 21.7],
+  [TREE.oak, 13.6, 21.7],
+  [TREE.apple, 26.5, 21.6],
+  [TREE.oak, 31.2, 21.8],
+  [TREE.apple, 1.6, 21.8],
+];
+const TERRACE_TREES: [frame: number, c: number][] = [
+  [TREE.oak, 1.0],
+  [TREE.apple, 4.4],
+  [TREE.oak, 7.9],
+  [TREE.cherry, 11.2],
+  [TREE.oak, 15.0],
+  [TREE.oak, 19.6],
+  [TREE.cherry, 23.2],
+  [TREE.oak, 31.0],
+  [TREE.apple, 33.4],
+];
+
+const FURNISHING: Placement[] = [
+  // doorsteps: flowers, mailboxes, a barrel
+  [FURN.planterPink, 2.3, 10.2, 12, 6],
+  [FURN.planterBlue, 4.7, 10.2, 12, 6],
+  [FURN.mailbox, 5.6, 10.7, 6, 6],
+  [FURN.planterPink, 8.3, 10.2, 12, 6],
+  [FURN.planterPink, 10.7, 10.2, 12, 6],
+  [FURN.mailbox, 11.6, 10.7, 6, 6],
+  [FURN.planterBlue, 21.3, 10.2, 12, 6],
+  [FURN.planterBlue, 23.7, 10.2, 12, 6],
+  [FURN.mailbox, 24.6, 10.7, 6, 6],
+  [FURN.crates, 25.5, 9.9, 22, 8],
+  // by the woodshed
+  [FURN.stump, 6.1, 10.6, 16, 6],
+  [FURN.logs, 7.4, 10.5, 18, 6],
+  // the vegetable garden
+  [FURN.wateringCan, 3.5, 13.9, 0, 0],
+  [FURN.scarecrow, 7.5, 15.9, 8, 6],
+  [FURN.sacks, 1.5, 15.4, 18, 8],
+  [FURN.barrel, 1.5, 13.2, 14, 8],
+  // around the market stalls
+  [FURN.crates, 11.9, 15.9, 22, 8],
+  [FURN.sacks, 22.1, 15.7, 18, 8],
+  [FURN.barrel, 15.2, 16.4, 14, 8],
+  // the hen yard: hay, a water barrel
+  [FURN.hay, 23.9, 15.8, 24, 10],
+  [FURN.hay, 25.1, 18.6, 24, 10],
+  [FURN.barrel, 27.2, 15.6, 14, 8],
+  // bushes along the hedges and the terrace foot
+  [FURN.berryBush, 1.5, 12.6, 18, 8],
+  [FURN.flowerBush, 11.6, 13.5, 18, 8],
+  [FURN.berryBush, 32.4, 13.4, 18, 8],
+  [FURN.flowerBush, 9.4, 4.4, 18, 8],
+  [FURN.berryBush, 24.0, 4.2, 18, 8],
+  [FURN.flowerBush, 1.6, 4.6, 18, 8],
+  [FURN.flowerBush, 32.4, 17.6, 18, 8],
+  [FURN.berryBush, 9.0, 21.6, 18, 8],
+  [FURN.flowerBush, 23.2, 21.8, 18, 8],
+];
+
+// Garden rows on the tilled soil (columns 3-7, rows 14-16)
+const CROPS: number[] = [FURN.cabbage, FURN.sprouts, FURN.pumpkin];
+
+const BIG_FURNISHING: Placement[] = [
+  [BIG.woodshed, 6.5, 9.9, 60, 18],
+  [BIG.well, 12.6, 8.8, 46, 18],
+  [BIG.stallCoral, 13.4, 15.8, 56, 16],
+  [BIG.stallData, 20.6, 15.8, 56, 16],
+  [BIG.bench, 13.4, 18.1, 52, 10],
+  [BIG.bench, 20.6, 18.1, 52, 10],
+  [BIG.bench, 27.6, 9.4, 52, 10],
+  [BIG.coop, 29.4, 17.7, 50, 18],
+  [BIG.cart, 31.0, 12.8, 54, 18],
+];
+
+// Lanterns along the paths, feet in tiles
+const LANTERNS: [c: number, r: number][] = [
+  [14.9, 8.5],
+  [19.1, 8.5],
+  [14.9, 13.9],
+  [19.1, 13.9],
+  [15.4, 21.7],
+  [18.6, 21.7],
+  [25.4, 12.2],
+];
 
 export interface SanctuaryData {
   /** The territory Constantine comes back from: she steps out of its Brèche. */
@@ -110,6 +231,17 @@ interface Butterfly {
   phase: number;
 }
 
+interface Hen {
+  s: Phaser.GameObjects.Sprite;
+  tx: number;
+  ty: number;
+  /** When it leaves its spot for another. */
+  next: number;
+}
+
+/** Hen walking speed, px/s. */
+const HEN_SPEED = 18;
+
 interface Flicker {
   light: Phaser.GameObjects.Light;
   base: number;
@@ -129,6 +261,7 @@ export class SanctuaryScene extends Phaser.Scene {
   private sun: Phaser.GameObjects.Light | null = null;
   private flickers: Flicker[] = [];
   private butterflies: Butterfly[] = [];
+  private hens: Hen[] = [];
   private rifts: Rift[] = [];
   private save!: Save;
   private admin = false;
@@ -152,6 +285,7 @@ export class SanctuaryScene extends Phaser.Scene {
     this.sun = null;
     this.flickers = [];
     this.butterflies = [];
+    this.hens = [];
     this.rifts = [];
     this.save = loadSave();
     this.admin = urlFlags().admin;
@@ -168,10 +302,11 @@ export class SanctuaryScene extends Phaser.Scene {
     this.placeScenery(solids);
     this.buildRifts(solids, data.opened);
     this.addLife();
+    this.addHens();
 
     // back from a territory, Constantine steps out of its Brèche
     const from = data.from ? TERRITORY_ORDER.indexOf(data.from) : -1;
-    const [px, py] = from >= 0 ? [RIFT_X[from]!, RIFT_Y + 26] : [13.5 * T, 15.5 * T];
+    const [px, py] = from >= 0 ? [RIFT_X[from]!, RIFT_Y + 26] : [17 * T, 19.5 * T];
     if (from >= 0) this.dir = "down";
     this.player = this.physics.add.sprite(px, py, "constantine").play(`idle-${this.dir}`);
     this.player.body!.setSize(14, 10, false);
@@ -217,13 +352,6 @@ export class SanctuaryScene extends Phaser.Scene {
   // Ground, terrace, cliff and hedges
   // ---------------------------------------------------------------------------
 
-  private groundFrame(c: number, r: number): number {
-    if (inRect(c, r, PLAZA)) return TILE.cobble;
-    if (PATHS.some((p) => inRect(c, r, p))) return TILE.path;
-    const roll = this.rnd.frac();
-    return roll < 0.1 ? TILE.grassFlowers : roll < 0.45 ? TILE.grassB : TILE.grass;
-  }
-
   private buildGround(solids: Phaser.Physics.Arcade.StaticGroup): void {
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
@@ -236,7 +364,7 @@ export class SanctuaryScene extends Phaser.Scene {
               .setOrigin(0)
               .setDepth(3 * T),
           );
-          if (c === 21 || c === 22)
+          if (c === 27 || c === 28)
             this.add
               .sprite(c * T, r * T, "village", VILLAGE.waterfall)
               .setOrigin(0)
@@ -244,13 +372,16 @@ export class SanctuaryScene extends Phaser.Scene {
               .play({ key: "waterfall", startFrame: c % 3 });
           continue;
         }
-        const frame = ch === "." ? this.groundFrame(c, r) : TILE.grass;
+        const roll = this.rnd.frac();
+        const grass = roll < 0.1 ? TILE.grassFlowers : roll < 0.45 ? TILE.grassB : TILE.grass;
         lit(
           this.add
-            .image(c * T, r * T, "tiles", frame)
+            .image(c * T, r * T, "tiles", ch === "T" ? TILE.grass : grass)
             .setOrigin(0)
             .setDepth(0),
         );
+        for (const g of GROUND_LAYERS)
+          if (g.on(c, r)) addCap(this, "ground", g.base, g.base + GROUND.nub, c, r, g.on, g.depth);
         // Constantine walks behind the south hedge, in front of the side ones
         if (ch === "#")
           addCap(
@@ -263,8 +394,9 @@ export class SanctuaryScene extends Phaser.Scene {
             isHedge,
             r === ROWS - 1 ? H + 2 : H + 4,
           );
-        // the cliff and the hedges shade the grass at their foot
-        if (ch === ".")
+        if (ch === "f") this.addFence(solids, c, r);
+        // the cliff and the hedges shade the ground at their foot
+        if (r > 2 && ch !== "#")
           addContactShadows(this, c, r, {
             north: cell(c, r - 1) === "c" ? 0.7 : 0,
             west: isHedge(c - 1, r) ? 0.3 : 0,
@@ -276,31 +408,38 @@ export class SanctuaryScene extends Phaser.Scene {
     // The south hedge's collider is tucked so Constantine walks behind its top.
     for (let r = 3; r < ROWS; r++)
       for (const c of [0, COLS - 1]) this.solid(solids, c * T + 16, r * T + 16, T, T);
-    this.solid(solids, 6.5 * T, (ROWS - 1) * T + 23, 13 * T, 18);
-    this.solid(solids, (COLS - 6.5) * T, (ROWS - 1) * T + 23, 13 * T, 18);
+    const gate = MAP[ROWS - 1]!.indexOf("=");
+    this.solid(solids, (gate / 2) * T, (ROWS - 1) * T + 23, gate * T, 18);
+    this.solid(solids, W - (gate / 2) * T, (ROWS - 1) * T + 23, gate * T, 18);
 
-    // oaks along the terrace, above the cliff
-    for (const [c, v] of [
-      [1.2, 0],
-      [4.6, 1],
-      [8.3, 0],
-      [12.4, 0],
-      [16.3, 1],
-      [19.4, 0],
-      [25.2, 1],
-      [27.4, 0],
-    ] as const) {
+    // trees on the terrace, above the cliff
+    for (const [v, c] of TERRACE_TREES) {
       const o = lit(
         this.add
-          .image(c * T, 2.1 * T, "oak", v)
-          .setOrigin(0.5, 1)
+          .image(c * T, 2.1 * T, "tree", v)
+          .setOrigin(0.5, TREE_FEET)
           .setDepth(2.1 * T),
       );
       this.add
         .image(o.x, o.y - 4, "blob-shadow")
-        .setScale(1.3, 0.7)
+        .setScale(1.8, 0.8)
         .setDepth(o.depth - 1);
     }
+  }
+
+  /** A post-and-rail fence piece, autotiled with its neighbours, and its colliders. */
+  private addFence(solids: Phaser.Physics.Arcade.StaticGroup, c: number, r: number): void {
+    const mask = neighbourMask(isFence, c, r);
+    lit(
+      this.add
+        .image(c * T, r * T - 16, "fence", mask)
+        .setOrigin(0)
+        .setDepth(r * T + 26),
+    );
+    // tucked to the feet of the posts, so Constantine can stand behind a fence
+    if (mask & (2 | 8)) this.solid(solids, c * T + 16, r * T + 22, T, 10);
+    if (mask & (1 | 4)) this.solid(solids, c * T + 16, r * T + 16, 8, T);
+    if (!mask) this.solid(solids, c * T + 16, r * T + 22, 8, 8);
   }
 
   private buildPond(solids: Phaser.Physics.Arcade.StaticGroup): void {
@@ -369,13 +508,20 @@ export class SanctuaryScene extends Phaser.Scene {
         s.anims.setProgress(((col + row * 0.5) % 4) / 4);
       }
     }
-    // Fleurs-Soleil along the north edge of the field
-    for (let i = 0; i < 6; i++) {
+    // the vegetable garden: two rows of crops, then Fleurs-Soleil at the back fence
+    for (let c = 3; c <= 7; c++) {
+      for (let r = 14; r <= 15; r++) {
+        if (c === 7 && r === 15) continue; // the scarecrow stands there
+        const crop = CROPS[(c + r) % CROPS.length]!;
+        const px = c * T + 16 + this.rnd.between(-3, 3);
+        const py = r * T + 26;
+        lit(this.add.image(px, py, "furniture", crop).setOrigin(0.5, FURN_FEET).setDepth(py));
+      }
       const f = lit(
         this.add
-          .sprite(x + 16 + i * 32, y - 2, "sun-flower")
+          .sprite(c * T + 16, 16 * T + 28, "sun-flower")
           .setOrigin(0.5, 1)
-          .play({ key: "sun-flower-sway", startFrame: i % 2 }),
+          .play({ key: "sun-flower-sway", startFrame: c % 2 }),
       );
       f.setDepth(f.y - 3);
       this.add
@@ -386,19 +532,40 @@ export class SanctuaryScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------------------
-  // Buildings, trees, props, lights
+  // Buildings, trees, furniture, lights
   // ---------------------------------------------------------------------------
+
+  /** A standing object with its feet at (x, y): a blob shadow, and a collider if solidW > 0. */
+  private stand<O extends Phaser.GameObjects.Image>(
+    solids: Phaser.Physics.Arcade.StaticGroup,
+    o: O,
+    shadowW: number,
+    solidW = 0,
+    solidH = 0,
+  ): O {
+    lit(o).setDepth(o.y);
+    this.add
+      .image(o.x, o.y - 2, "blob-shadow")
+      .setScale(shadowW / 32, shadowW / 80)
+      .setDepth(1);
+    if (solidW) this.solid(solids, o.x, o.y - solidH / 2, solidW, solidH);
+    return o;
+  }
 
   private placeScenery(solids: Phaser.Physics.Arcade.StaticGroup): void {
     // L'Arbre-Mère, home of Mère Nature (frame 0 Souche, frame 1 Grand arbre)
-    this.tree = lit(this.add.image(14 * T, 10.4 * T, "mother-tree", 1).setOrigin(0.5, 1));
-    this.tree.setDepth(this.tree.y - 6);
-    this.solid(solids, this.tree.x, this.tree.y - 14, 34, 16);
+    this.tree = this.stand(
+      solids,
+      this.add.image(17 * T, 12.7 * T, "mother-tree", 1).setOrigin(0.5, MOTHER_FEET),
+      70,
+      40,
+      18,
+    );
     if (this.webgl) {
-      const heart = this.lights.addLight(this.tree.x, this.tree.y - 22, 90, 0xffd23f, 1.2, 20);
+      const heart = this.lights.addLight(this.tree.x, this.tree.y - 24, 80, 0xffd23f, 0.8, 20);
       this.tweens.add({
         targets: heart,
-        intensity: 0.7,
+        intensity: 0.45,
         duration: 1600,
         yoyo: true,
         repeat: -1,
@@ -407,21 +574,18 @@ export class SanctuaryScene extends Phaser.Scene {
     }
 
     // Cottages: smoke from the chimney, warm light from the windows
-    for (const [c, r, v] of [
-      [4.5, 7.05, 0],
-      [22.5, 14.05, 1],
-    ] as const) {
-      const hx = c * T;
-      const hy = r * T;
-      lit(this.add.image(hx, hy, "house", v).setOrigin(0.5, 1).setDepth(hy));
+    for (const [door, roof] of HOUSES) {
+      const hx = (door + 0.5) * T;
+      const hy = 10 * T;
+      this.stand(
+        solids,
+        this.add.image(hx, hy, "house", roof).setOrigin(0.5, HOUSE_FEET),
+        104,
+        88,
+        46,
+      );
       this.add
-        .image(hx, hy - 2, "blob-shadow")
-        .setScale(2.8, 0.7)
-        .setDepth(1);
-      this.solid(solids, hx, hy - 22, 74, 40);
-      this.solid(solids, hx, hy - 62, 92, 40);
-      this.add
-        .particles(hx + 22, hy - 110, "fx", {
+        .particles(hx + 28, hy - 120, "fx", {
           frame: FX.smoke,
           frequency: 320,
           lifespan: 2600,
@@ -433,9 +597,13 @@ export class SanctuaryScene extends Phaser.Scene {
         })
         .setDepth(8_700);
       if (this.webgl) {
-        for (const wx of [-21, 21]) {
+        for (const [wx, wy] of [
+          [-25, -22],
+          [25, -22],
+          [0, -66],
+        ] as const) {
           const g = this.add
-            .pointlight(hx + wx, hy - 25, 0xffc060, 14, 0.18, 0.12)
+            .pointlight(hx + wx, hy + wy, 0xffc060, 16, 0.18, 0.12)
             .setDepth(hy + 1);
           this.tweens.add({
             targets: g,
@@ -448,80 +616,62 @@ export class SanctuaryScene extends Phaser.Scene {
       }
     }
 
-    // Moulins-Chanteurs
-    for (const [c, r] of [
-      [8.6, 6.4],
-      [25.4, 16.4],
-    ] as const) {
-      const m = lit(
-        this.add
-          .sprite(c * T, r * T, "windmill")
-          .setOrigin(0.5, 1)
-          .play("windmill-spin"),
-      );
-      m.anims.setProgress(c / 30);
-      m.setDepth(m.y - 4);
-      this.solid(solids, m.x, m.y - 8, 26, 12);
-    }
+    // the Moulin-Chanteur grinds the Blé-d'Or, the tallest roof in the village
+    const mill = this.stand(
+      solids,
+      this.add.sprite(10.5 * T, 21.5 * T, "windmill").setOrigin(0.5, MILL_FEET),
+      60,
+      46,
+      20,
+    );
+    mill.play("windmill-spin");
+    if (this.webgl)
+      for (const wy of [-90, -48])
+        this.add.pointlight(mill.x, mill.y + wy, 0xffc060, 12, 0.16, 0.12).setDepth(mill.y + 1);
 
-    // Village oaks
-    for (const [c, r, v] of [
-      [1.8, 16.7, 1],
-      [26.2, 12.2, 0],
-      [17.6, 16.8, 0],
-      [9.8, 16.6, 1],
-    ] as const) {
-      const o = lit(this.add.image(c * T, r * T, "oak", v).setOrigin(0.5, 1));
-      o.setDepth(o.y - 4);
-      this.add
-        .image(o.x, o.y - 4, "blob-shadow")
-        .setScale(1.4, 0.8)
-        .setDepth(1);
-      this.solid(solids, o.x, o.y - 6, 14, 10);
-    }
+    for (const [v, c, r] of TREES)
+      this.stand(
+        solids,
+        this.add.image(c * T, r * T, "tree", v).setOrigin(0.5, TREE_FEET),
+        56,
+        14,
+        10,
+      );
+    for (const [f, c, r, sw, sh] of BIG_FURNISHING)
+      this.stand(
+        solids,
+        this.add.image(c * T, r * T, "furniture-big", f).setOrigin(0.5, BIG_FEET),
+        sw,
+        sw,
+        sh,
+      );
+    for (const [f, c, r, sw, sh] of FURNISHING)
+      this.stand(
+        solids,
+        this.add.image(c * T, r * T, "furniture", f).setOrigin(0.5, FURN_FEET),
+        Math.max(sw, 14),
+        sw,
+        sh,
+      );
 
     // Graine-Lumière brought back from a liberated territory
-    const seed = lit(
-      this.add
-        .sprite(17.5 * T, 13 * T, "light-seed")
-        .setOrigin(0.5, 1)
-        .play("light-seed-pulse"),
+    const seed = this.stand(
+      solids,
+      this.add.sprite(19.5 * T, 9.7 * T, "light-seed").setOrigin(0.5, 1),
+      26,
+      20,
+      10,
     );
-    seed.setDepth(seed.y - 4);
-    this.add
-      .image(seed.x, seed.y - 5, "blob-shadow")
-      .setScale(0.8, 0.5)
-      .setDepth(1);
-    this.solid(solids, seed.x, seed.y - 8, 20, 10);
+    seed.play("light-seed-pulse");
     if (this.webgl) {
       const l = this.lights.addLight(seed.x, seed.y - 20, 90, 0xffd27a, 0.6, 24);
       this.tweens.add({ targets: l, intensity: 0.9, duration: 1000, yoyo: true, repeat: -1 });
     }
 
-    // Lanterns along the roads
-    for (const [c, r] of [
-      [11.6, 7],
-      [16.3, 7],
-      [10.5, 12.2],
-      [17.5, 12.2],
-      [12.4, 16.6],
-      [15.6, 16.6],
-      [6, 8.7],
-      [21.5, 8.7],
-    ] as const) {
+    for (const [c, r] of LANTERNS) {
       const x = c * T;
       const y = r * T;
-      lit(
-        this.add
-          .image(x, y, "lantern")
-          .setOrigin(0.5, 1)
-          .setDepth(y - 2),
-      );
-      this.add
-        .image(x, y - 1, "blob-shadow")
-        .setScale(0.35, 0.3)
-        .setDepth(1);
-      this.solid(solids, x, y - 3, 8, 6);
+      this.stand(solids, this.add.image(x, y, "lantern").setOrigin(0.5, 1), 12, 8, 6);
       if (this.webgl) {
         this.add.pointlight(x, y - 38, 0xffc060, 10, 0.25, 0.12).setDepth(y - 1);
         this.flickers.push({
@@ -531,30 +681,57 @@ export class SanctuaryScene extends Phaser.Scene {
         });
       }
     }
+    for (const [c, r] of [
+      [1.6, 7.6],
+      [32.3, 20.4],
+      [14.2, 4.0],
+    ] as const)
+      this.stand(
+        solids,
+        this.add.image(c * T, r * T, "props", PROP.boulder).setOrigin(0.5, 0.875),
+        22,
+        18,
+        8,
+      );
+    lit(this.add.image(15.3 * T, 20.6 * T, "plants", PLANT.sign).setOrigin(0.5, 1)).setDepth(
+      20.6 * T,
+    );
+  }
 
-    // Props
-    const props: [number, number, number][] = [
-      [24.6, 7.8, PROP.bush],
-      [18.4, 6.6, PROP.bush],
-      [1.6, 6.4, PROP.boulder],
-      [8.2, 12.6, PROP.seedCrate],
-      [12.4, 13.6, PROP.bush],
-      [24.5, 10.6, PROP.boulder],
-      [26.6, 6.4, PROP.boulder],
-      [7.6, 4.0, PROP.bush],
-      [20.6, 12.8, PROP.bush],
-    ];
-    for (const [c, r, f] of props) {
-      const p = lit(this.add.image(c * T, r * T, "props", f).setOrigin(0.5, 0.875));
-      p.setDepth(p.y - 4);
-      this.add
-        .image(p.x, p.y - 1, "blob-shadow")
-        .setScale(0.7, 0.5)
-        .setDepth(1);
-      this.solid(solids, p.x, p.y - 4, 18, 8);
+  /** The hens of the yard: they wander, stop, peck, and wander again. */
+  private addHens(): void {
+    for (let i = 0; i < 5; i++) {
+      const s = lit(
+        this.add.sprite(
+          YARD.x + this.rnd.between(0, YARD.w),
+          YARD.y + this.rnd.between(0, YARD.h),
+          "hen",
+        ),
+      ).setOrigin(0.5, 0.875);
+      this.shadows.add(s, 12, 0);
+      this.hens.push({ s, tx: s.x, ty: s.y, next: this.rnd.between(0, 2000) });
     }
-    const sign = lit(this.add.image(12.3 * T, 16.2 * T, "plants", PLANT.sign).setOrigin(0.5, 1));
-    sign.setDepth(sign.y);
+  }
+
+  private updateHens(time: number, delta: number): void {
+    for (const h of this.hens) {
+      const dx = h.tx - h.s.x;
+      const dy = h.ty - h.s.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 1) {
+        const step = Math.min(d, (HEN_SPEED * delta) / 1000);
+        h.s.x += (dx / d) * step;
+        h.s.y += (dy / d) * step;
+        h.s.setFlipX(dx < 0);
+        h.s.play("hen-walk", true);
+      } else if (time > h.next) {
+        // a new spot to scratch at, then a bout of pecking on arrival
+        h.next = time + this.rnd.between(1500, 4500);
+        h.tx = Phaser.Math.Clamp(h.s.x + this.rnd.between(-50, 50), YARD.x, YARD.x + YARD.w);
+        h.ty = Phaser.Math.Clamp(h.s.y + this.rnd.between(-30, 30), YARD.y, YARD.y + YARD.h);
+      } else if (h.s.anims.currentAnim?.key !== "hen-peck") h.s.play("hen-peck");
+      h.s.setDepth(h.s.y);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -694,11 +871,10 @@ export class SanctuaryScene extends Phaser.Scene {
   private isLawn(x: number, y: number): boolean {
     const c = Math.floor(x / T);
     const r = Math.floor(y / T);
-    if (cell(c, r) !== "." || inRect(c, r, PLAZA) || PATHS.some((p) => inRect(c, r, p)))
-      return false;
+    if (cell(c, r) !== ".") return false;
     const inBox = (b: { x: number; y: number; w: number; h: number }, pad: number) =>
       x > b.x - pad && x < b.x + b.w + pad && y > b.y - pad && y < b.y + b.h + pad;
-    return !inBox(POND, 6) && !inBox(FIELD, 6);
+    return !inBox(POND, 6) && !inBox(FIELD, 6) && !inBox(YARD, 8);
   }
 
   private addLife(): void {
@@ -745,11 +921,11 @@ export class SanctuaryScene extends Phaser.Scene {
 
     // leaves falling from l'Arbre-Mère's canopy
     this.add
-      .particles(14 * T, 5 * T, "fx", {
+      .particles(17 * T, 9 * T, "fx", {
         frame: [FX.leaf, FX.leaf, FX.petal],
         emitZone: {
           type: "random",
-          source: new Phaser.Geom.Ellipse(0, 0, 80, 40),
+          source: new Phaser.Geom.Ellipse(0, 0, 110, 50),
         } as Phaser.Types.GameObjects.Particles.ParticleEmitterRandomZoneConfig,
         frequency: 700,
         lifespan: 3200,
@@ -926,7 +1102,7 @@ export class SanctuaryScene extends Phaser.Scene {
     group.add(this.add.zone(x, y, w, h));
   }
 
-  override update(time: number): void {
+  override update(time: number, delta: number): void {
     const p = this.player;
     if (this.leaving) return;
     const stick = this.touch.active ? this.touch.move : null;
@@ -955,6 +1131,7 @@ export class SanctuaryScene extends Phaser.Scene {
       f.light.setIntensity(f.base * (0.92 + n * 0.08));
     }
     this.updateButterflies(time);
+    this.updateHens(time, delta);
     this.updateRifts(time);
     this.shadows.update(sun);
   }
