@@ -277,4 +277,21 @@ describe("generateLevel", () => {
       expect(row).toMatch(/^[ #f.D]*$/);
     }
   });
+
+  it("only draws characters buildRoom knows, plus the set pieces' own", () => {
+    const pieces = [
+      {
+        id: "islets",
+        stamp: ["~~~", "~o~"],
+        roles: ["coeur" as const],
+        required: ["coeur" as const],
+      },
+      { id: "planks", stamp: ["=_="], roles: "any" as const, max: 3 },
+    ];
+    const allowed = new Set([..." #fs.D", ...pieces.flatMap((p) => [...p.stamp.join("")])]);
+    for (let s = 1; s <= 20; s++) {
+      const plan = generateLevel({ shape: { kind: "full" }, withPrison: true, pieces }, rng(s));
+      for (const row of plan.map) for (const ch of row) expect(allowed).toContain(ch);
+    }
+  });
 });

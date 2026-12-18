@@ -34,6 +34,7 @@ export const SHEETS = {
   pickups: ["combat", 16, 16, false],
   tiles: ["tiles", 32, 32, true],
   walls: ["tiles", 32, 32, true],
+  doors: ["tiles", 32, 64, true],
   village: ["tiles", 32, 32, true],
   ground: ["tiles", 32, 32, true],
   "goudron-floor": ["tiles", 32, 32, true],

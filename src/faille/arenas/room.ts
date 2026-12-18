@@ -8,6 +8,9 @@ import { TILE_SIZE as T, WALL } from "../../sprites";
 // shadows and colliders tucked under the wall tops.
 //
 //   # wall mass (cap)   f face, 2 tiles tall   s face, 1 tile (pillars)   . floor
+//   ' ' void between a level's rooms: not drawn, no collider; caps autotile into it
+//       as if it were more wall, so the wall tops run off into the dark
+//   D door (floor; the level's root gates close it)
 //   any other character is floor too, left for the territory to dress (water, rails...)
 
 export interface RoomOpts {
@@ -36,7 +39,7 @@ export interface Room {
   rows: number;
   width: number;
   height: number;
-  /** Walkable interior below the north wall. */
+  /** Walkable interior below the north wall (a single room's: a level computes its own per room). */
   floor: Phaser.Geom.Rectangle;
   faceRuns: FaceRun[];
   /** Floor cells drawn with a given frame (to hang vents, drains, glows on). */
@@ -55,6 +58,10 @@ export function buildRoom(scene: Phaser.Scene, opts: RoomOpts): Room {
   const isWall = (c: number, r: number): boolean => cell(c, r) === "#";
   const isFace = (c: number, r: number): boolean => cell(c, r) === "f" || cell(c, r) === "s";
   const isSolid = (c: number, r: number): boolean => isWall(c, r) || isFace(c, r);
+  const isVoid = (c: number, r: number): boolean => cell(c, r) === " ";
+  /** Wall mass for the cap autotiling: walls, and the void they run off into. */
+  const isMass = (c: number, r: number): boolean => isWall(c, r) || isVoid(c, r);
+  const isWalkable = (c: number, r: number): boolean => !isSolid(c, r) && !isVoid(c, r);
   /** Y of the foot of the wall block that contains (c, r): its draw depth. */
   const blockBottom = (c: number, r: number): number => {
     let row = r;
@@ -70,7 +77,7 @@ export function buildRoom(scene: Phaser.Scene, opts: RoomOpts): Room {
   const totalW = opts.floorFrames.reduce((s, [, w]) => s + w, 0);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      if (isSolid(c, r)) continue;
+      if (!isWalkable(c, r)) continue;
       let roll = rnd.frac() * totalW;
       let frame = opts.floorFrames[0]![0];
       for (const [f, w] of opts.floorFrames) {
@@ -98,7 +105,7 @@ export function buildRoom(scene: Phaser.Scene, opts: RoomOpts): Room {
       const ch = cell(c, r);
       const depth = blockBottom(c, r) + 2;
       if (ch === "#") {
-        addCap(scene, opts.wallSheet, WALL.cap, WALL.nub, c, r, isWall, depth);
+        addCap(scene, opts.wallSheet, WALL.cap, WALL.nub, c, r, isMass, depth);
       } else if (isFace(c, r)) {
         const roll = rnd.frac();
         let frame: number;
@@ -118,7 +125,7 @@ export function buildRoom(scene: Phaser.Scene, opts: RoomOpts): Room {
         );
       }
       // floor darkens at the foot of walls (light can't reach under the overhang)
-      if (!isSolid(c, r))
+      if (isWalkable(c, r))
         addContactShadows(scene, c, r, {
           north: isFace(c, r - 1) ? 0.8 : 0,
           west: isSolid(c - 1, r) ? 0.45 : 0,
@@ -129,7 +136,7 @@ export function buildRoom(scene: Phaser.Scene, opts: RoomOpts): Room {
 
   // Collision: one zone per horizontal run of solid cells. Caps facing the
   // floor give 14 px so actors can tuck their feet behind the wall top.
-  const tuckOf = (c: number, r: number) => (isWall(c, r) && !isSolid(c, r - 1) && r > 0 ? 14 : 0);
+  const tuckOf = (c: number, r: number) => (isWall(c, r) && isWalkable(c, r - 1) && r > 0 ? 14 : 0);
   for (let r = 0; r < rows; r++) {
     let c = 0;
     while (c < cols) {
@@ -173,7 +180,7 @@ export function buildRoom(scene: Phaser.Scene, opts: RoomOpts): Room {
       blocked.push(new Phaser.Geom.Rectangle(x - w / 2, y - h / 2, w, h));
     },
     isOpen(x, y) {
-      if (isSolid(Math.floor(x / T), Math.floor(y / T))) return false;
+      if (!isWalkable(Math.floor(x / T), Math.floor(y / T))) return false;
       return !blocked.some((b) => b.contains(x, y) || b.contains(x, y - 8));
     },
   };

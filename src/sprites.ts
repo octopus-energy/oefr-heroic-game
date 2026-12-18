@@ -42,6 +42,11 @@ export const WALL = {
   faceSingle: 32, // 0-1 plain, 2 crack, 3 fossil
 } as const;
 
+// Frame indexes in doors.png (doorsSheet in scripts/sprites/tiles.mjs): the root
+// gates, 4 growth frames each, across a doorway in a north/south wall (growH) or
+// an east/west one (growV).
+export const DOOR = { growH: 0, growV: 4, frames: 4 } as const;
+
 // Frame indexes in village.png (see villageWallsSheet in the generator).
 // Hedge caps are autotiled like WALL: hedge + mask, then the four nubs.
 export const VILLAGE = {
@@ -205,6 +210,9 @@ const ANIMS: AnimDef[] = [
   ]),
   ["bird", "critters", [6, 7], 6, -1],
   ["rift-swirl", "rift-swirl", range(0, 3), 8, -1],
+  // Root gates on a level's doors
+  ["door-grow-h", "doors", range(DOOR.growH, DOOR.growH + DOOR.frames - 1), 12, 0],
+  ["door-grow-v", "doors", range(DOOR.growV, DOOR.growV + DOOR.frames - 1), 12, 0],
   // FX
   ["flame", "flame", [0, 1, 2, 3, 2, 1], 12, -1],
 ];

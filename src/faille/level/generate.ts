@@ -593,6 +593,15 @@ function finish(
           wall(leg.c + width, r, "#");
         }
   for (const { legs } of corridors) for (const leg of legs) fill(leg, () => ".");
+  // the outer corner of a bent corridor only touches the void diagonally: wall it,
+  // or the wall band has a notch there
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++)
+      if (
+        grid[r]![c] === " " &&
+        [-1, 0, 1].some((dr) => [-1, 0, 1].some((dc) => grid[r + dr]?.[c + dc] === "."))
+      )
+        set(c, r, "#");
   // a north door cuts through the cap and the first face row too
   for (const { ends } of corridors)
     for (const end of ends)

@@ -14,6 +14,4 @@ export const TERRITORY_DEFS: Record<TerritoryId, ArenaTerritoryDef | LevelTerrit
 };
 
 /** Animations of every territory's sheets, registered at boot. */
-export const TERRITORY_ANIMS: AnimDef[] = Object.values(TERRITORY_DEFS).flatMap((t) =>
-  t.kind === "arena" ? t.anims : [],
-);
+export const TERRITORY_ANIMS: AnimDef[] = Object.values(TERRITORY_DEFS).flatMap((t) => t.anims);

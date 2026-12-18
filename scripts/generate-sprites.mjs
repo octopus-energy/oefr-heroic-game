@@ -49,7 +49,7 @@ import {
   tree,
   windmill,
 } from "./sprites/village.mjs";
-import { tile, TILES, villageWallsSheet, wallsSheet } from "./sprites/tiles.mjs";
+import { doorsSheet, tile, TILES, villageWallsSheet, wallsSheet } from "./sprites/tiles.mjs";
 import { arrosoirIcon, lanceIcon } from "./sprites/tools.mjs";
 import { SHEETS as BRUMES } from "./sprites/brumes.mjs";
 import { SHEETS as CENDRES } from "./sprites/cendres.mjs";
@@ -111,6 +111,8 @@ const SHEETS = {
   tiles: {
     tiles: { img: sheet(TILES.map(tile), 8), frame: [32, 32], normal: "tile" },
     walls: { img: wallsSheet(), frame: [32, 32], normal: "sprite" },
+    // root gates closing a level's doors during a fight
+    doors: { img: doorsSheet(), frame: [32, 64], normal: "sprite" },
     village: { img: villageWallsSheet(), frame: [32, 32], normal: "sprite" },
     // paths, cobbles and tilled soil, autotiled over the grass
     ground: { img: sheet(groundFrames(), 20), frame: [32, 32], normal: "overlay" },
