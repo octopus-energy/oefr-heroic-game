@@ -1,5 +1,4 @@
 import Phaser from "phaser";
-import { tr } from "./i18n";
 import { PLAY_MESSAGE } from "./play-layer";
 import { BootScene } from "./scenes/BootScene";
 import { GameScene } from "./scenes/GameScene";
@@ -27,8 +26,9 @@ const config: Phaser.Types.Core.GameConfig = {
   },
   scale: {
     mode: Phaser.Scale.EXPAND,
-    autoCenter: Phaser.Scale.CENTER_BOTH,
-    // fullscreen the page's #game, so the rotate prompt inside it stays visible
+    // #game centres the canvas itself: Phaser's centring measures the canvas on screen,
+    // which is turned sideways on a phone held upright (see game.html)
+    autoCenter: Phaser.Scale.NO_CENTER,
     fullscreenTarget: "game",
   },
   // two thumbs on the twin sticks, plus a spare for the swap button
@@ -36,9 +36,23 @@ const config: Phaser.Types.Core.GameConfig = {
   scene: [BootScene, MapScene, GameScene, SanctuaryScene, HudScene, TouchScene],
 };
 
-// the page itself is French; the language switch only reaches it through code
-const rotate = document.getElementById("rotate");
-if (rotate) rotate.textContent = tr("rotate");
+// On a phone held upright, game.html turns #game a quarter turn. Phaser sizes the game
+// from the parent's on-screen box, which the turn swaps to portrait, so measure its
+// layout size instead (offsetWidth/Height ignore CSS transforms). This is patched before
+// the game exists, since the Scale Manager first measures in its constructor. Touches are
+// mapped through the turn by Phaser itself.
+const ScaleManager = Phaser.Scale.ScaleManager as unknown as {
+  prototype: Phaser.Scale.ScaleManager & { getParentBounds(): boolean };
+};
+ScaleManager.prototype.getParentBounds = function (): boolean {
+  const parent = this.parent as HTMLElement | null;
+  if (!parent) return false;
+  const width = parent.offsetWidth;
+  const height = parent.offsetHeight;
+  if (this.parentSize.width === width && this.parentSize.height === height) return false;
+  this.parentSize.setSize(width, height);
+  return true;
+};
 
 const game = new Phaser.Game(config);
 

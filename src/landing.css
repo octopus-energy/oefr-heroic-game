@@ -181,6 +181,15 @@ img.px,
   color: var(--text-soft);
 }
 
+/* "Add to Home Screen", shown on the iPhone only (see landing.ts) */
+.home-hint {
+  margin-top: 14px;
+  max-width: 420px;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--lilac);
+}
+
 .accent {
   font-size: 15px;
   line-height: 24px;

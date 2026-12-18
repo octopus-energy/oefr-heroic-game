@@ -10,6 +10,9 @@
       content="Incarnez un petit poulpe courageux, rebâtissez un village autosuffisant avec l’aide de Mère Nature et repoussez les armées fossiles du Troll du Pétrole."
     />
     <meta name="theme-color" content="#100030" />
+    <!-- "Add to Home Screen" saves this page: the manifest makes the icon open the game
+         itself, fullscreen and in landscape (the iPhone has no fullscreen for pages) -->
+    <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+10&display=swap" />
@@ -97,6 +100,10 @@
               ><i></i><i></i><i></i><i></i><i></i><i></i><b></b
             ></span>
           </div>
+          <p data-i18n class="home-hint" hidden>
+            Sur iPhone, pour jouer en plein écran : touchez Partager, puis « Sur l’écran d’accueil
+            ».
+          </p>
         </div>
         <div class="hero__art">
           <figure class="screen">
@@ -653,6 +660,10 @@
             <div id="cta-bottom">
               <a data-i18n class="btn" href="./game.html" data-play>Jouer maintenant</a>
             </div>
+            <p data-i18n class="home-hint" hidden>
+              Sur iPhone, pour jouer en plein écran : touchez Partager, puis « Sur l’écran d’accueil
+              ».
+            </p>
             <p data-i18n class="copy">Gratuit · Sans achat · Ordinateur et mobile · Tous publics</p>
           </div>
         </section>
