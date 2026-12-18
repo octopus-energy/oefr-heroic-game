@@ -79,7 +79,7 @@ const FR = {
   musicVolume: "Musique",
   sfxVolume: "Effets",
   // HUD
-  hudLine: "{territory} · Vague {wave}/{waves}   Sève {seve}   Éclats {eclat}",
+  hudLine: "{territory} · {label}   Sève {seve}   Éclats {eclat}",
   hudOrder: "Consigne : {order}",
   hudClick: "clic",
   hudHint:
@@ -153,7 +153,7 @@ const EN: Record<TextKey, string> = {
   resume: "Resume",
   musicVolume: "Music",
   sfxVolume: "Effects",
-  hudLine: "{territory} · Wave {wave}/{waves}   Sève {seve}   Éclats {eclat}",
+  hudLine: "{territory} · {label}   Sève {seve}   Éclats {eclat}",
   hudOrder: "Order: {order}",
   hudClick: "LMB",
   hudHint:

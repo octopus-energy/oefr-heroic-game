@@ -61,7 +61,6 @@ import { FX, type PickupKind } from "../sprites";
 import {
   TERRITORIES,
   TERRITORY_ORDER,
-  WAVES_PER_TERRITORY,
   type CompanionId,
   type TerritoryId,
   type TerritoryMeta,
@@ -1105,8 +1104,8 @@ export class GameScene extends Phaser.Scene {
     const boss = this.faille.enemies().find((e) => e.def.rank && !e.def.hazard);
     return {
       territory: this.meta.name,
-      wave: this.run.encounter,
-      waves: WAVES_PER_TERRITORY,
+      label: this.run.label,
+      minimap: this.run.minimap(),
       hp: this.hp,
       hpMax: PLAYER_MAX,
       seedHp: this.graine === "open" ? this.seedHp : null,

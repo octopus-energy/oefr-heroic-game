@@ -64,7 +64,12 @@ export class WaveRun implements RunFlow {
   }
 
   get label(): string {
-    return tr("waveOf", { wave: this.wave, waves: WAVES_PER_TERRITORY });
+    // the counter is one behind until the first wave starts
+    return tr("waveOf", { wave: Math.max(1, this.wave), waves: WAVES_PER_TERRITORY });
+  }
+
+  minimap(): null {
+    return null;
   }
 
   get choosing(): boolean {

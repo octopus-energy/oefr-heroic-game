@@ -4,6 +4,7 @@ import { onResize } from "../layout";
 import { cycleVolume, playSfx, soundPrefs } from "../sfx";
 import { tr } from "../i18n";
 import type { ToolId } from "../territories";
+import { drawMinimap, minimapSize, type MinimapRoom } from "./hud/minimap";
 import { addLabel, HINT_TEXT, type Label } from "../ui";
 
 export interface HudTool {
@@ -17,8 +18,10 @@ export interface HudTool {
 
 export interface HudState {
   territory: string;
-  wave: number;
-  waves: number;
+  /** The run flow's line: "Vague 2/3", or the room's name. */
+  label: string;
+  /** Rooms of the level map, null for a single arena. */
+  minimap: MinimapRoom[] | null;
   hp: number;
   hpMax: number;
   /** Null while the Graine can't be hurt (caged in the Cœur, or not in the room): no bar. */
@@ -37,6 +40,8 @@ export interface HudState {
 }
 
 const SLOT = 20;
+/** The level map's right edge, from the screen's: the touch arm buttons take a column there. */
+const MINIMAP_AT = { top: 50, margin: 8, touchMargin: 52 };
 /** The sound button, right of the Graine-Lumière bar (clear of the touch buttons on the right). */
 const SOUND_BUTTON = { x: 184, y: 18, w: 18, h: 14 };
 
@@ -232,8 +237,7 @@ export class HudScene extends Phaser.Scene {
     this.text.setText(
       tr("hudLine", {
         territory: s.territory,
-        wave: s.wave,
-        waves: s.waves,
+        label: s.label,
         seve: s.loot.seve,
         eclat: s.loot.eclat,
       }),
@@ -258,6 +262,11 @@ export class HudScene extends Phaser.Scene {
     if (s.seedHp !== null) this.drawSeedBar(g, 14 + s.hpMax * 11, s.seedHp, s.seedMax);
 
     this.drawSoundButton(g);
+    if (s.minimap?.length) {
+      const size = minimapSize(s.minimap);
+      const margin = s.touch ? MINIMAP_AT.touchMargin : MINIMAP_AT.margin;
+      drawMinimap(g, s.minimap, width - margin - size.w, MINIMAP_AT.top);
+    }
     this.updateCrosshair(s.touch);
 
     // boss bar, top centre
@@ -300,7 +309,6 @@ export class HudScene extends Phaser.Scene {
     }
   }
 
-  /** A speaker: two waves at full volume, one at half, a cross when muted. */
   private drawSeedBar(g: Phaser.GameObjects.Graphics, x0: number, hp: number, max: number): void {
     const w = 96;
     const fill = (w * hp) / max;
@@ -314,6 +322,7 @@ export class HudScene extends Phaser.Scene {
       g.lineStyle(1, 0xff3e68).strokeRect(x0, 21, w + 2, 9);
   }
 
+  /** A speaker: two waves at full volume, one at half, a cross when muted. */
   private drawSoundButton(g: Phaser.GameObjects.Graphics): void {
     const { x, y, width: w, height: h } = this.soundRect;
     g.fillStyle(0x100030, 0.8).fillRect(x, y, w, h);

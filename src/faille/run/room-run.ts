@@ -8,6 +8,7 @@ import type { RoomRole } from "../level/generate";
 import { RUN } from "../level/tuning";
 import type { Level, LevelRoom, LevelTerritoryDef } from "../level/types";
 import { FAILLE_EVENTS, type WaveSpec } from "../types";
+import type { MinimapDoor, MinimapRoom } from "../../scenes/hud/minimap";
 import { Burst } from "./burst";
 import { Heart } from "./heart";
 import { Captive } from "./prison";
@@ -44,6 +45,16 @@ const FIGHTS = new Set<RoomRole>(["combat", "prison", "elite", "coeur"]);
 
 /** Rare drops the Trésor may give, one of them per `RUN.treasure.rare`. */
 const RARE: PickupKind[] = ["rosee", "rayon", "brise"];
+
+/** One point per corridor of a room: the centre of the door cells leading to the same room. */
+function doorCentres(room: LevelRoom): MinimapDoor[] {
+  const byRoom = new Map<number, { x: number; y: number; n: number }>();
+  for (const d of room.doors) {
+    const sum = byRoom.get(d.to) ?? { x: 0, y: 0, n: 0 };
+    byRoom.set(d.to, { x: sum.x + d.c + 0.5, y: sum.y + d.r + 0.5, n: sum.n + 1 });
+  }
+  return [...byRoom].map(([to, s]) => ({ x: s.x / s.n, y: s.y / s.n, to }));
+}
 
 export interface RoomRunOpts {
   level: Level;
@@ -111,6 +122,29 @@ export class RoomRun implements RunFlow {
 
   get label(): string {
     return tr(ROOM_NAME[this.level.current.role]);
+  }
+
+  minimap(): MinimapRoom[] {
+    const { level } = this;
+    const seen = new Set<number>();
+    for (const r of level.rooms) {
+      if (!r.visited) continue;
+      seen.add(r.id);
+      for (const d of r.doors) seen.add(d.to);
+    }
+    return level.rooms
+      .filter((r) => seen.has(r.id))
+      .map((r) => ({
+        id: r.id,
+        x: r.bounds.c,
+        y: r.bounds.r,
+        w: r.bounds.w,
+        h: r.bounds.h,
+        role: r.role,
+        visited: r.visited,
+        current: r === level.current,
+        doors: doorCentres(r),
+      }));
   }
 
   get choosing(): boolean {
