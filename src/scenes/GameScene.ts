@@ -57,7 +57,7 @@ import {
   type TerritoryMeta,
   type ToolId,
 } from "../territories";
-import { UI_FONT } from "../ui";
+import { addLabel } from "../ui";
 import type { HudScene, HudState } from "./HudScene";
 import type { TouchBinding, TouchButton, TouchScene } from "./TouchScene";
 
@@ -1693,12 +1693,9 @@ export class GameScene extends Phaser.Scene {
       this.seedHp = Math.min(SEED_MAX, this.seedHp + 3);
     } else if (kind === "rayon") this.rayonUntil = now + 8000;
     else if (kind === "brise") this.briseUntil = now + 6000;
-    const t = this.add
-      .text(k.x, k.y - 8, label[kind], {
-        ...UI_FONT,
-        fontSize: "8px",
-        color: kind === "seve" ? "#FFD23F" : "#F0FFFF",
-      })
+    const t = addLabel(this, k.x, k.y - 8, label[kind], {
+      color: kind === "seve" ? 0xffd23f : 0xf0ffff,
+    })
       .setOrigin(0.5)
       .setDepth(10_000);
     this.tweens.add({

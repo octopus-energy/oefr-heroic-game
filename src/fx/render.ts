@@ -39,3 +39,26 @@ export function addCameraFx(
   cam.filters.external.addVignette(0.5, 0.5, vignette.radius, vignette.strength, 0x100030);
   return grade;
 }
+
+/**
+ * A second camera, without filters, that draws only `ui`: interface pinned to the screen
+ * stays sharp while the main camera blooms and fringes the world. Everything else in the
+ * scene, including objects added later, stays on the main camera.
+ */
+export function addUiCamera(
+  scene: Phaser.Scene,
+  ui: Phaser.GameObjects.GameObject[],
+): Phaser.Cameras.Scene2D.Camera {
+  const cam = scene.cameras.add(0, 0, scene.scale.width, scene.scale.height);
+  const keep = new Set(ui);
+  scene.cameras.main.ignore(ui);
+  cam.ignore(scene.children.list.filter((o) => !keep.has(o)));
+  const onAdded = (o: Phaser.GameObjects.GameObject) => {
+    if (!keep.has(o)) cam.ignore(o);
+  };
+  scene.events.on(Phaser.Scenes.Events.ADDED_TO_SCENE, onAdded);
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
+    scene.events.off(Phaser.Scenes.Events.ADDED_TO_SCENE, onAdded),
+  );
+  return cam;
+}

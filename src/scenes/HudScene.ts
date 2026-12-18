@@ -4,7 +4,7 @@ import { onResize } from "../layout";
 import { cycleVolume, playSfx, soundPrefs } from "../sfx";
 import { tr } from "../i18n";
 import type { ToolId } from "../territories";
-import { HINT_FONT, UI_FONT } from "../ui";
+import { addLabel, HINT_TEXT, type Label } from "../ui";
 
 export interface HudTool {
   id: ToolId;
@@ -43,15 +43,15 @@ const SOUND_BUTTON = { x: 184, y: 18, w: 18, h: 14 };
 // filters (bloom, grade, vignette) never blur the interface.
 export class HudScene extends Phaser.Scene {
   private source?: () => HudState;
-  private text!: Phaser.GameObjects.Text;
-  private status!: Phaser.GameObjects.Text;
-  private banner!: Phaser.GameObjects.Text;
-  private bossName!: Phaser.GameObjects.Text;
-  private orderText!: Phaser.GameObjects.Text;
+  private text!: Label;
+  private status!: Label;
+  private banner!: Label;
+  private bossName!: Label;
+  private orderText!: Label;
   private bars!: Phaser.GameObjects.Graphics;
-  private hint!: Phaser.GameObjects.Text;
+  private hint!: Label;
   private icons: Phaser.GameObjects.Image[] = [];
-  private keys: Phaser.GameObjects.Text[] = [];
+  private keys: Label[] = [];
   private choice: Phaser.GameObjects.Container | null = null;
   private fiche: Phaser.GameObjects.Container | null = null;
   private pending: [string, number] | null = null;
@@ -92,20 +92,14 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(0)
       .setInteractive({ useHandCursor: true });
     sound.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => cycleVolume(this));
-    this.text = this.add.text(8, 6, "", UI_FONT);
-    this.status = this.add.text(8, 34, "", { ...UI_FONT, fontSize: "8px", color: "#FFD23F" });
-    this.bossName = this.add.text(0, 0, "", { ...UI_FONT, fontSize: "8px" }).setOrigin(0.5, 1);
-    this.orderText = this.add.text(0, 0, "", { ...HINT_FONT, color: "#F0FFFF" }).setOrigin(1, 0);
-    this.banner = this.add
-      .text(0, 0, "", {
-        ...UI_FONT,
-        fontSize: "16px",
-        align: "center",
-        strokeThickness: 4,
-      })
+    this.text = addLabel(this, 8, 6, "");
+    this.status = addLabel(this, 8, 34, "", { color: 0xffd23f });
+    this.bossName = addLabel(this, 0, 0, "").setOrigin(0.5, 1);
+    this.orderText = addLabel(this, 0, 0, "").setOrigin(1, 0);
+    this.banner = addLabel(this, 0, 0, "", { scale: 2, align: "center" })
       .setOrigin(0.5)
       .setAlpha(0);
-    this.hint = this.add.text(0, 0, tr("hudHint"), HINT_FONT).setOrigin(1, 1);
+    this.hint = addLabel(this, 0, 0, tr("hudHint"), HINT_TEXT).setOrigin(1, 1);
     onResize(this, () => {
       this.soundRect.setTo(SOUND_BUTTON.x, SOUND_BUTTON.y, SOUND_BUTTON.w, SOUND_BUTTON.h);
       sound.setPosition(this.soundRect.x, this.soundRect.y);
@@ -175,20 +169,20 @@ export class HudScene extends Phaser.Scene {
     bg.fillStyle(0x100030, 0.88).fillRoundedRect(-w / 2, -h / 2, w, h, 6);
     bg.lineStyle(1, 0xffd23f, 0.9).strokeRoundedRect(-w / 2, -h / 2, w, h, 6);
     c.add(bg);
-    c.add(this.add.text(0, -h / 2 + 16, title, { ...UI_FONT, color: "#FFD23F" }).setOrigin(0.5));
+    c.add(addLabel(this, 0, -h / 2 + 16, title, { color: 0xffd23f }).setOrigin(0.5));
     options.forEach((label, i) => {
       const y = -h / 2 + 42 + i * 24;
+      const text = addLabel(this, 0, y, label).setOrigin(0.5);
       const btn = this.add
-        .text(0, y, label, { ...UI_FONT, backgroundColor: "#2A1F4D", padding: { x: 8, y: 3 } })
-        .setOrigin(0.5)
+        .rectangle(0, y, text.width + 16, 18, 0x2a1f4d)
         .setInteractive({ useHandCursor: true });
       btn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => onPick(i));
       btn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => {
-        btn.setColor("#FFD23F");
+        text.setColor(0xffd23f);
         playSfx(this, "ui-click");
       });
-      btn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => btn.setColor("#F0FFFF"));
-      c.add(btn);
+      btn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => text.setColor(0xf0ffff));
+      c.add([btn, text]);
     });
     c.setScale(0.6).setAlpha(0);
     this.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 220, ease: "Back.easeOut" });
@@ -206,11 +200,7 @@ export class HudScene extends Phaser.Scene {
     const { width } = this.scale;
     const w = 230;
     const c = this.add.container(width + w, 70);
-    const body = this.add.text(-w + 44, 20, text, {
-      ...UI_FONT,
-      fontSize: "8px",
-      wordWrap: { width: w - 52 },
-    });
+    const body = addLabel(this, -w + 44, 20, text, { wrap: w - 52 });
     // the card grows with the description (bosses get two or three lines more)
     const h = Math.max(52, body.y + body.height + 6);
     const bg = this.add.graphics();
@@ -220,7 +210,7 @@ export class HudScene extends Phaser.Scene {
     // bosses are drawn big: shrink their portrait to fit the card
     const portrait = this.add.sprite(-w + 22, h / 2, texture, 0);
     c.add(portrait.setScale(Math.min(1, 40 / Math.max(portrait.width, portrait.height))));
-    c.add(this.add.text(-w + 44, 6, name, { ...UI_FONT, color: "#F050F8" }));
+    c.add(addLabel(this, -w + 44, 6, name, { color: 0xf050f8 }));
     c.add(body);
     this.fiche = c;
     this.tweens.chain({
@@ -354,7 +344,7 @@ export class HudScene extends Phaser.Scene {
     const want = tools.length + 1;
     while (this.icons.length < want) {
       this.icons.push(this.add.image(0, 0, "tool-lance"));
-      this.keys.push(this.add.text(0, 0, "", { ...HINT_FONT, fontSize: "6px" }));
+      this.keys.push(addLabel(this, 0, 0, "", { ...HINT_TEXT, font: "font-tiny" }));
     }
     this.icons.forEach((img, i) => {
       const on = i < want;
