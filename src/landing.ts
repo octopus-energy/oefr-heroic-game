@@ -1,6 +1,9 @@
 import { tr } from "./i18n";
 import "./landing-i18n";
+import { startPageViews } from "./analytics/sink";
 import { PLAY_MESSAGE } from "./play-layer";
+
+startPageViews();
 
 // The floating Play button only appears once both in-page Play buttons are out of view.
 const float = document.getElementById("float-play");

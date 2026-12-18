@@ -73,6 +73,9 @@ export interface Emitters {
   drops: Phaser.GameObjects.Particles.ParticleEmitter;
 }
 
+/** Why a run ends in defeat: Constantine fell, or the Graine-Lumière went out. */
+export type DefeatCause = "player" | "seed";
+
 /** Events on `Faille.bus`, which lives as long as one run of the scene. */
 export const FAILLE_EVENTS = {
   /** (id: ToolId, point: Vector2) after an arm is used. */

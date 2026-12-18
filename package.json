@@ -20,6 +20,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@vercel/analytics": "2.0.1",
     "phaser": "^4.3.0"
   },
   "devDependencies": {
