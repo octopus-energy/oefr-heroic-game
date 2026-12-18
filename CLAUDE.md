@@ -20,6 +20,7 @@ This project uses **Phaser 4**, not Phaser 3. Many Phaser 3 APIs (`preFX`, `post
 - `src/autotile.ts`: 3/4-view wall tops and contact shadows, shared by the arena and the village.
 - `src/sprites.ts`: loading, frame constants and animations. `src/input.ts`: movement keys. `src/ui.ts`: text styles.
 - `src/sfx.ts`: sound loading, `playSfx` (pitch variation, per-key throttle, voice cap), ambience loops, volume and mute (saved in the browser, M key and the HUD button). Territory code plays sounds with `f.sfx(key)`.
+- `src/analytics/`: play tracking with Vercel Web Analytics, outside the scenes. `events.ts` lists every event (at most 2 flat properties each), `tracker.ts` turns game facts into events, `observer.ts` listens to the Game scene's bus, `sink.ts` is the only file that knows Vercel. Dev builds log events to the console instead of sending them; `?notrack` turns tracking off.
 - The game opens in the village, whose Brèches lead into the territories. Open the map with `?scene=Map`, a territory with `?territory=cendres&wave=11`, and add `&admin` for every arm and companion, invincibility and N to skip a wave.
 
 ## Good practice
@@ -63,6 +64,7 @@ This project uses **Phaser 4**, not Phaser 3. Many Phaser 3 APIs (`preFX`, `post
 - On the landing page, mark translatable elements with `data-i18n` (or `data-i18n-alt` / `data-i18n-content`) and add the English to `src/landing-i18n.ts`, keyed by the French text. Dev builds warn in the console about a missing translation.
 - Use seeded randomness (`Phaser.Math.RandomDataGenerator` with a fixed seed) for level dressing, so layouts stay stable between runs.
 - Don't leave dead code, unused exports or unused assets behind. When removing a sheet or frame, update the generator and `src/sprites.ts` together.
+- Scenes never call tracking code. A new gameplay fact goes on `FAILLE_EVENTS`; to track it, add it to `src/analytics/events.ts` and map it in `tracker.ts` and `observer.ts`. Removing a feature means deleting its entry there too.
 - Run `pnpm check` before calling a change done. For visual changes, also look at the running game.
 
 ## Sprites
@@ -83,6 +85,7 @@ All sound is synthesised in code too: `scripts/sfx/<group>.mjs` (player, game, a
 ## Commands
 
 - `pnpm dev`: dev server on http://localhost:8080
-- `pnpm check`: typecheck + lint + format check (also run by the pre-commit hook)
+- `pnpm check`: typecheck + lint + format check + tests (also run by the pre-commit hook)
+- `pnpm test`: the unit tests (Vitest), next to the code as `*.test.ts`
 - `pnpm build`: production build into `dist/`
 - `pnpm sfx`: regenerate the sound effects

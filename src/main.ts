@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { startAnalytics } from "./analytics/observer";
 import { PLAY_MESSAGE } from "./play-layer";
 import { BootScene } from "./scenes/BootScene";
 import { GameScene } from "./scenes/GameScene";
@@ -55,6 +56,7 @@ ScaleManager.prototype.getParentBounds = function (): boolean {
 };
 
 const game = new Phaser.Game(config);
+startAnalytics(game);
 
 // The landing page pauses the game while its play layer is out of fullscreen. Pausing the
 // scenes, not the game, keeps them drawn: leaving fullscreen resizes the canvas, which

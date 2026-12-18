@@ -7,6 +7,7 @@ import { ENEMIES, type EnemyKind } from "../faille/enemies";
 import { TOOL_ORDER, TOOLS } from "../faille/tools";
 import {
   FAILLE_EVENTS,
+  type DefeatCause,
   type Arena,
   type Defence,
   type Emitters,
@@ -111,7 +112,8 @@ export class GameScene extends Phaser.Scene {
   private tdef!: TerritoryDef;
   private save!: Save;
   private flags!: UrlFlags;
-  private faille!: Faille;
+  /** Read by the analytics observer (src/analytics/observer.ts). */
+  faille!: Faille;
   private bus!: Phaser.Events.EventEmitter;
   private trap: Trap | null = null;
 
@@ -176,6 +178,8 @@ export class GameScene extends Phaser.Scene {
   private betweenWaves = false;
   private choosing = false;
   private over = false;
+  /** The run is already on its way out (freed, or going home from a palier). */
+  private ending = false;
   private overAt = 0;
   private loot: Record<PickupKind, number> = { seve: 0, eclat: 0, rosee: 0, rayon: 0, brise: 0 };
   private tools: ToolId[] = [];
@@ -303,6 +307,7 @@ export class GameScene extends Phaser.Scene {
     this.betweenWaves = false;
     this.choosing = false;
     this.over = false;
+    this.ending = false;
     this.overAt = 0;
     this.loot = { seve: 0, eclat: 0, rosee: 0, rayon: 0, brise: 0 };
     this.tools = [];
@@ -814,6 +819,8 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     // safe at a palier: the whole loot comes home
+    this.ending = true;
+    this.bus.emit(FAILLE_EVENTS.LEFT, true);
     this.bank(1);
     this.cameras.main.fadeOut(500, 16, 0, 48);
     this.time.delayedCall(520, () => this.scene.start("Sanctuary", { from: this.tid }));
@@ -821,6 +828,8 @@ export class GameScene extends Phaser.Scene {
 
   /** Last wave: the territory is freed and opens the next one. */
   private liberate(): void {
+    this.ending = true;
+    this.bus.emit(FAILLE_EVENTS.LIBERATED);
     const first = !this.save.liberated.includes(this.tid);
     if (first) this.save.liberated.push(this.tid);
     this.save.palier[this.tid] = 0;
@@ -845,7 +854,11 @@ export class GameScene extends Phaser.Scene {
 
   /** TAB mid-run: running away keeps half the loot (between waves at a palier, all of it). */
   private leave(): void {
-    if (!this.over) this.bank(this.choosing ? 1 : 0.5);
+    if (!this.over) {
+      // TAB during the liberation banner or the palier fade is not running away
+      if (!this.ending) this.bus.emit(FAILLE_EVENTS.LEFT, this.choosing);
+      this.bank(this.choosing ? 1 : 0.5);
+    }
     this.scene.start("Sanctuary", { from: this.tid });
   }
 
@@ -1587,7 +1600,7 @@ export class GameScene extends Phaser.Scene {
       duration: 80,
       onComplete: () => this.player.setAlpha(1),
     });
-    if (this.hp === 0) this.gameOver(tr("playerDown"));
+    if (this.hp === 0) this.gameOver("player");
   }
 
   private damageSeed(dmg: number): void {
@@ -1601,10 +1614,12 @@ export class GameScene extends Phaser.Scene {
       this.lightSeed.clearTint();
       this.seedLight?.setColor(0xffd27a);
     });
-    if (this.seedHp === 0) this.gameOver(tr("seedOut"));
+    if (this.seedHp === 0) this.gameOver("seed");
   }
 
-  private gameOver(msg: string): void {
+  private gameOver(cause: DefeatCause): void {
+    this.bus.emit(FAILLE_EVENTS.DEFEAT, cause);
+    const msg = tr(cause === "player" ? "playerDown" : "seedOut");
     this.over = true;
     this.overAt = this.time.now;
     stopAmbience(this, 2000);
