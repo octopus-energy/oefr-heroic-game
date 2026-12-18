@@ -50,7 +50,6 @@ export const nextLang = (): Lang => LANGS[(LANGS.indexOf(current) + 1) % LANGS.l
 // The game's interface. The setting's names (Sanctuaire, Faille Noire, Graine-Lumière, the
 // territories, arms and companions) stay French in both languages.
 const FR = {
-  rotate: "Tourne ton téléphone ↻",
   langToggle: "L : Langue FR",
   // Sanctuary
   sanctuaryTitle: "Le Sanctuaire",
@@ -113,7 +112,6 @@ const FR = {
 export type TextKey = keyof typeof FR;
 
 const EN: Record<TextKey, string> = {
-  rotate: "Turn your phone ↻",
   langToggle: "L: Language EN",
   sanctuaryTitle: "The Sanctuaire",
   sanctuaryHint: "WASD/ZQSD: move · Brèche: enter a territory · T: Mother Tree · TAB: map",

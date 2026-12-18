@@ -17,6 +17,8 @@ const EN: Record<string, string> = {
   "Incarnez un petit poulpe courageux ! Rebâtissez un village autosuffisant avec l’aide de Mère Nature et repoussez les armées fossiles du Troll du Pétrole.":
     "Play a brave little octopus! Rebuild a self-sufficient village with Mother Nature’s help and drive back the Oil Troll’s fossil armies.",
   "Jouer maintenant": "Play now",
+  "Sur iPhone, pour jouer en plein écran : touchez Partager, puis « Sur l’écran d’accueil ».":
+    "On iPhone, to play fullscreen: tap Share, then “Add to Home Screen”.",
   "Capture du jeu : Constantine et ses compagnons face au Grand Gluant dans le Marais de Goudron":
     "Game screenshot: Constantine and friends facing the Grand Gluant in the Marais de Goudron",
   "Marais de Goudron · Vague 10": "Marais de Goudron · Wave 10",

@@ -27,8 +27,8 @@ if (float && anchors.length > 0 && "IntersectionObserver" in window) {
 // a pause panel over the blurred game: play on, go fullscreen again or quit. Browsers
 // with the Keyboard Lock API (Chrome, Edge) hand a short Esc press to the page and leave
 // fullscreen on a long one; elsewhere Esc leaves fullscreen, and that pauses the game too. Where the browser has no fullscreen for
-// pages (the iPhone), Play is a plain link and "Add to Home Screen" is the way to play
-// without the browser bars.
+// pages (the iPhone), Play is a plain link, the game turns itself sideways, and a hint
+// offers "Add to Home Screen" to play without the browser bars.
 
 type FullscreenElement = HTMLElement & {
   webkitRequestFullscreen?: () => Promise<void> | void;
@@ -151,6 +151,14 @@ function openGame(href: string): void {
   });
   frame.focus();
 }
+
+// Without fullscreen for pages (the iPhone), the home screen is the way to play without
+// the browser bars. Not shown once the game is already running from there.
+const standalone =
+  window.matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true;
+if (touch && !canFullscreen && !standalone)
+  for (const hint of document.querySelectorAll<HTMLElement>(".home-hint")) hint.hidden = false;
 
 if (canFullscreen) {
   for (const link of document.querySelectorAll<HTMLAnchorElement>("a[data-play]")) {
