@@ -87,11 +87,18 @@ function openGame(href: string): void {
   const again = document.createElement("button");
   again.type = "button";
   again.textContent = tr("fullscreen");
+  const unfull = document.createElement("button");
+  unfull.type = "button";
+  unfull.textContent = tr("leaveFullscreen");
+  const arena = document.createElement("button");
+  arena.type = "button";
+  arena.textContent = tr("leaveArena");
+  arena.hidden = true;
   const quit = document.createElement("button");
   quit.type = "button";
-  quit.textContent = tr("exitFullscreen");
+  quit.textContent = tr("exitGame");
   const buttons = document.createElement("div");
-  buttons.append(play, again, quit);
+  buttons.append(play, again, unfull, arena, quit);
   // the game, in the iframe, follows these through the `storage` event
   const prefs = loadSoundPrefs();
   const sliders = document.createElement("div");
@@ -125,6 +132,7 @@ function openGame(href: string): void {
     document.removeEventListener("fullscreenchange", onChange);
     document.removeEventListener("webkitfullscreenchange", onChange);
     document.removeEventListener("keydown", onPanelKey);
+    window.removeEventListener("message", onGameMessage);
     if (fullscreenNow()) void doc.exitFullscreen?.().catch(() => {});
     // a removed iframe cannot send anything: let the game send its last events first
     frame.contentWindow?.postMessage(PLAY_MESSAGE.end, window.location.origin);
@@ -135,8 +143,12 @@ function openGame(href: string): void {
   const setPaused = (on: boolean) => {
     paused = on;
     stage.classList.toggle("play-stage--paused", on);
-    // only offered once Esc has left fullscreen
-    again.hidden = fullscreenNow() !== null;
+    // one or the other, whichever way the page is not in now
+    const full = fullscreenNow() !== null;
+    again.hidden = full;
+    unfull.hidden = !full;
+    // the game says whether it is in an arena as it pauses
+    arena.hidden = true;
     frame.contentWindow?.postMessage(
       on ? PLAY_MESSAGE.pause : PLAY_MESSAGE.resume,
       window.location.origin,
@@ -153,6 +165,11 @@ function openGame(href: string): void {
       setPaused(false);
     } else setPaused(true);
   };
+  const onGameMessage = (event: MessageEvent<unknown>) => {
+    if (event.origin === window.location.origin && event.data === PLAY_MESSAGE.inArena)
+      arena.hidden = !paused;
+  };
+  window.addEventListener("message", onGameMessage);
   // the pause panel has the focus: Esc there plays on, as in most games
   const onPanelKey = (event: KeyboardEvent) => {
     if (event.key === "Escape" && paused) setPaused(false);
@@ -172,6 +189,13 @@ function openGame(href: string): void {
     Promise.resolve(goFullscreen()).catch(() => {});
   });
   play.addEventListener("click", () => setPaused(false));
+  unfull.addEventListener("click", () => void doc.exitFullscreen?.().catch(() => {}));
+  arena.addEventListener("click", () => {
+    frame.contentWindow?.postMessage(PLAY_MESSAGE.leaveArena, window.location.origin);
+    paused = false;
+    stage.classList.remove("play-stage--paused");
+    frame.focus();
+  });
   quit.addEventListener("click", close);
   document.addEventListener("fullscreenchange", onChange);
   document.addEventListener("webkitfullscreenchange", onChange);
