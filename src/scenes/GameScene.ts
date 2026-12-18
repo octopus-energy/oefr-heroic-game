@@ -94,6 +94,8 @@ const ASSAULT_MAX = 25;
 const TERRITORY_HP = 0.35;
 const REINFORCED_HP = 1.5;
 const ELITE_HP = 2.2;
+/** Mini-bosses and champions keep this share of their HP, so boss fights stay short. */
+const BOSS_HP = 0.6;
 const ORDERS: TeamOrder[] = ["suis", "protege", "attaque"];
 const ORDER_LABEL: Record<TeamOrder, TextKey> = {
   suis: "orderFollow",
@@ -915,7 +917,10 @@ export class GameScene extends Phaser.Scene {
     const reinforced = this.spec?.reinforced ?? false;
     const t = TERRITORY_ORDER.indexOf(this.tid);
     const hpScale =
-      (1 + TERRITORY_HP * t) * (reinforced ? REINFORCED_HP : 1) * (elite ? ELITE_HP : 1);
+      (1 + TERRITORY_HP * t) *
+      (reinforced ? REINFORCED_HP : 1) *
+      (elite ? ELITE_HP : 1) *
+      (def.rank ? BOSS_HP : 1);
     const e = new Enemy(this, x, y, kind, def, hpScale);
     e.elite = elite;
     e.reinforced = reinforced;
