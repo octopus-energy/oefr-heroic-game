@@ -6,7 +6,7 @@ import { fan } from "./common";
 
 // Charbon, Mines de Cendres. Les Golems de Suie, slow and very tough, charge
 // and spit a soot that blinds; les Escarbilles, live embers that set fires;
-// Le Wagonnet Fou rushes along the rails; Le Mineur de Cendres rekindles the
+// Le Wagonnet Fou, a hazard of the mine that can't be destroyed, rushes along the rails; Le Mineur de Cendres rekindles the
 // chimneys, rains embers and plunges the mine into darkness.
 
 export type CharbonKind = "golem" | "escarbille" | "wagonnet" | "mineur";
@@ -45,11 +45,8 @@ const FIRE = {
 
 const WAGON = {
   speed: 280,
-  /** Below half life (bosses speed up by a third). */
-  angrySpeed: 360,
   telegraph: 1000,
   rest: 2300,
-  restAngry: 1500,
   /** Where its wheels touch the rail, from the sprite centre. */
   feet: 20,
 } as const;
@@ -386,7 +383,7 @@ const escarbille: EnemyDef = {
 };
 
 // -----------------------------------------------------------------------------
-// Le Wagonnet Fou (mini-boss)
+// Le Wagonnet Fou (a hazard: it can't be purified, and drives off when the wave is won)
 // -----------------------------------------------------------------------------
 
 /** The rails it rides: the mine's, or two straight lines across any other room. */
@@ -428,7 +425,6 @@ function wagonRun(e: Enemy, f: Faille, time: number): void {
   e.setAlpha(0).setVelocity(0, 0);
   f.scene.tweens.add({ targets: e, alpha: 1, duration: 220 });
   f.fx.puffs.explode(8, sx, sy - 6);
-  e.invulnerable = false;
   const travel = (Phaser.Math.Distance.Between(sx, sy, ex, ey) / wagonSpeed(e)) * 1000;
   f.telegraph({ x: sx, y: sy, x2: ex, y2: ey, w: 30 }, WAGON.telegraph, 0xff7a2a);
   f.bus.emit(MINE_EVENTS.RAIL, rail, WAGON.telegraph + travel);
@@ -436,8 +432,7 @@ function wagonRun(e: Enemy, f: Faille, time: number): void {
   e.play("wagonnet-idle");
 }
 
-const wagonSpeed = (e: Enemy) =>
-  (e.hp < e.hpMax / 2 ? WAGON.angrySpeed : WAGON.speed) * (e.reinforced ? 1.1 : 1);
+const wagonSpeed = (e: Enemy) => WAGON.speed * (e.reinforced ? 1.1 : 1);
 
 function wagonLook(e: Enemy): void {
   const dx = e.vars.dx ?? 1;
@@ -449,31 +444,33 @@ function wagonLook(e: Enemy): void {
 
 const wagonnet: EnemyDef = {
   name: "Le Wagonnet Fou",
-  fiche: "Le Wagonnet Fou fonce sur les rails. Ils s'allument juste avant son passage !",
+  fiche:
+    "Le Wagonnet Fou est indestructible et fonce sur les rails. Écarte-toi quand ils s'allument !",
   texture: "wagonnet",
   anim: "wagonnet-idle",
   rank: "mini",
-  hp: 28,
+  hazard: true,
+  hp: 1,
   speed: 0,
   target: "seed",
   body: [34, 14, 7, 30],
   shadow: [40, 20],
   light: [0xffb050, 90, 1.2],
-  sap: 6,
-  eclat: 3,
+  sap: 0,
   knock: 0,
   bite: 0,
   contact: 1,
   setup(e, f) {
     (e.body as Phaser.Physics.Arcade.Body).setImmovable(true);
     e.setPushable(false);
+    e.invulnerable = true;
     e.vars.phase = 0;
     e.vars.until = f.time.now + 1200;
   },
   update(e, f, time) {
     const phase = e.vars.phase ?? 0;
     if (phase === 0) {
-      // resting at the end of a run: steaming, spitting embers, open to seeds
+      // resting at the end of a run: steaming, spitting embers
       e.setVelocity(0, 0);
       if (time > e.nextAction && time < (e.vars.until ?? 0) - 600) {
         e.nextAction = time + 1400;
@@ -483,7 +480,6 @@ const wagonnet: EnemyDef = {
       if (time > (e.vars.until ?? 0)) {
         // it dives into the tunnel and comes out at the start of another rail
         e.vars.phase = 3;
-        e.invulnerable = true;
         f.fx.puffs.explode(10, e.x, e.y + 10);
         f.scene.tweens.add({
           targets: e,
@@ -527,7 +523,7 @@ const wagonnet: EnemyDef = {
     const blocked = (e.body as Phaser.Physics.Arcade.Body).blocked;
     if (left <= 4 || blocked.left || blocked.right || blocked.up || blocked.down) {
       e.vars.phase = 0;
-      e.vars.until = time + (e.hp < e.hpMax / 2 ? WAGON.restAngry : WAGON.rest);
+      e.vars.until = time + WAGON.rest;
       e.nextAction = time + 300;
       e.setVelocity(0, 0);
       e.setFlipX((e.vars.dx ?? 0) < 0);
@@ -540,9 +536,6 @@ const wagonnet: EnemyDef = {
   onTouchPlayer(e, f) {
     f.hurtPlayer(e.vars.phase === 2 ? 2 : 1, e);
     return true;
-  },
-  onPurify(e, f) {
-    f.fx.puffs.explode(14, e.x, e.y);
   },
 };
 

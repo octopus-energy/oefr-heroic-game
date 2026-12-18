@@ -1000,16 +1000,22 @@ export class GameScene extends Phaser.Scene {
       this.wave > 0 &&
       !this.spawnQueue.length &&
       !this.rising &&
-      this.enemies.countActive() === 0
-    )
+      this.faille.enemies().every((e) => e.def.hazard)
+    ) {
+      for (const e of this.faille.enemies()) this.dismissHazard(e);
       this.waveCleared();
+    }
+  }
+
+  /** The wave is won: an arena hazard vanishes in a puff, leaving nothing behind. */
+  private dismissHazard(e: Enemy): void {
+    this.fx.puffs.explode(12, e.x, e.y + 10);
+    e.destroy();
   }
 
   private hudState(): HudState {
     const now = this.time.now;
-    const boss = this.faille
-      .enemies()
-      .find((e) => e.def.rank === "champion" || e.def.rank === "mini");
+    const boss = this.faille.enemies().find((e) => e.def.rank && !e.def.hazard);
     return {
       territory: this.meta.name,
       wave: this.wave,
