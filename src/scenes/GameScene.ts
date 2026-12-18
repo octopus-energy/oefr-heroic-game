@@ -34,6 +34,7 @@ import {
   loadSave,
   ownedCompanions,
   unlockedTools,
+  levelShape,
   urlFlags,
   writeSave,
   type Save,
@@ -87,6 +88,9 @@ interface Flash {
 }
 
 const SEED_MAX = 20;
+/** The caged Graine's tint: dull, cold, its light held. Canvas draws no tint: it fades instead. */
+const CAGED_TINT = 0x5a4a70;
+const CAGED_ALPHA_CANVAS = 0.55;
 /** The Graine-Lumière's warning chime plays at or below this life. */
 const SEED_LOW = 6;
 const PLAYER_MAX = 6;
@@ -294,13 +298,13 @@ export class GameScene extends Phaser.Scene {
    * the Entrée.
    */
   private startLevel(def: LevelTerritoryDef): { x: number; y: number } {
-    // Task 9 adds ?seed=
-    const seed = String(Date.now());
+    const seed = this.flags.seed ?? String(Date.now());
+    const shape = levelShape(this.save, this.tid, this.flags);
     const level = buildLevel(
       this,
       def,
       {
-        shape: { kind: "full" },
+        shape,
         withPrison: !this.save.companions.includes(this.meta.companion),
         pieces: def.pieces,
       },
@@ -310,7 +314,15 @@ export class GameScene extends Phaser.Scene {
     this.arena = level;
     this.graine = "caged";
     this.createSeed(level.seedPos);
-    this.run = new RoomRun(this.createRunHost(), { level, def, seed });
+    // its look lives with its state: the Cœur's run starts seconds later
+    this.lightSeed?.setTint(CAGED_TINT);
+    if (!this.webgl) this.lightSeed?.setAlpha(CAGED_ALPHA_CANVAS);
+    this.run = new RoomRun(this.createRunHost(), {
+      level,
+      def,
+      seed,
+      resumed: !this.flags.room && shape.kind === "short",
+    });
     return level.current.center;
   }
 

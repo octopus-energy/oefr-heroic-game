@@ -15,3 +15,8 @@ export const TERRITORY_DEFS: Record<TerritoryId, ArenaTerritoryDef | LevelTerrit
 
 /** Animations of every territory's sheets, registered at boot. */
 export const TERRITORY_ANIMS: AnimDef[] = Object.values(TERRITORY_DEFS).flatMap((t) => t.anims);
+
+/** A territory played as a generated level (its palier means the Élite is beaten). */
+export function isLevelTerritory(t: TerritoryId): boolean {
+  return TERRITORY_DEFS[t].kind === "level";
+}

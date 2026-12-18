@@ -64,6 +64,7 @@ const FR = {
   locked: "Verrouillé",
   freed: "Libéré ✓",
   resumeWave: "Reprise vague {wave}/{waves}",
+  resumeHeartShort: "Reprise au Cœur",
   reconquer: "À reconquérir",
   // touch buttons
   swapSanctuary: "Sanctuaire",
@@ -88,6 +89,7 @@ const FR = {
   orderAttack: "Attaque",
   // waves
   resumeAt: "{name}\nReprise à la vague {wave}",
+  resumeHeart: "{name}\nReprise au Cœur",
   wave: "Vague {wave}",
   waveOf: "Vague {wave}/{waves}",
   lastWave: "Vague de libération !",
@@ -138,6 +140,7 @@ const EN: Record<TextKey, string> = {
   locked: "Locked",
   freed: "Freed ✓",
   resumeWave: "Resume at wave {wave}/{waves}",
+  resumeHeartShort: "Resume at the Heart",
   reconquer: "To reclaim",
   swapSanctuary: "Sanctuaire",
   swapMap: "Faille Noire",
@@ -159,6 +162,7 @@ const EN: Record<TextKey, string> = {
   orderProtect: "Guard the Seed",
   orderAttack: "Attack",
   resumeAt: "{name}\nResuming at wave {wave}",
+  resumeHeart: "{name}\nResume at the Heart",
   wave: "Wave {wave}",
   waveOf: "Wave {wave}/{waves}",
   lastWave: "Liberation wave!",

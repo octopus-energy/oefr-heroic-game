@@ -2,7 +2,8 @@ import Phaser from "phaser";
 import { COMPANIONS } from "../faille/companions";
 import { TOOLS } from "../faille/tools";
 import { onResize } from "../layout";
-import { isUnlocked, loadSave, urlFlags, type Save } from "../progress";
+import { isLevelTerritory } from "../faille/arenas";
+import { ELITE_PALIER, isUnlocked, loadSave, urlFlags, type Save } from "../progress";
 import { playSfx } from "../sfx";
 import { FX } from "../sprites";
 import {
@@ -150,9 +151,13 @@ export class MapScene extends Phaser.Scene {
       ? tr("locked")
       : freed
         ? tr("freed")
-        : palier
-          ? tr("resumeWave", { wave: palier + 1, waves: WAVES_PER_TERRITORY })
-          : tr("reconquer");
+        : isLevelTerritory(t)
+          ? palier >= ELITE_PALIER
+            ? tr("resumeHeartShort")
+            : tr("reconquer")
+          : palier
+            ? tr("resumeWave", { wave: palier + 1, waves: WAVES_PER_TERRITORY })
+            : tr("reconquer");
     c.add(
       addLabel(this, CARD.w / 2, CARD.h - 13, state, {
         color: freed ? 0xa6f57e : open ? 0xffd23f : 0x5e4d7d,

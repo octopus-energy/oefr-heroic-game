@@ -49,10 +49,13 @@ export interface RoomRunOpts {
   level: Level;
   def: LevelTerritoryDef;
   seed: string;
+  /** Back from a saved palier: the Entrée's banner says where the run resumes. */
+  resumed?: boolean;
 }
 
 export class RoomRun implements RunFlow {
   private readonly level: Level;
+  private readonly resumed: boolean;
   private readonly def: LevelTerritoryDef;
   private readonly rng: Phaser.Math.RandomDataGenerator;
   /** The Trésor's own draws, so encounters don't depend on visiting it first. */
@@ -78,6 +81,7 @@ export class RoomRun implements RunFlow {
   ) {
     this.level = opts.level;
     this.def = opts.def;
+    this.resumed = opts.resumed ?? false;
     this.rng = new Phaser.Math.RandomDataGenerator([`${opts.seed}/encounters`]);
     this.treasureRng = new Phaser.Math.RandomDataGenerator([`${opts.seed}/treasure`]);
     this.eliteDepth = opts.level.rooms.find((r) => r.role === "elite")?.depth ?? 1;
@@ -130,7 +134,10 @@ export class RoomRun implements RunFlow {
     if (prison) this.prisoner = new Captive(host, prison, meta.companion, this.def.prison);
     const coeur = level.rooms.find((r) => r.role === "coeur");
     if (coeur) this.heart = new Heart(host, coeur, this.def, this.rng);
-    host.faille.banner(`${meta.name}\n« ${meta.intro} »`, 2400);
+    host.faille.banner(
+      this.resumed ? tr("resumeHeart", { name: meta.name }) : `${meta.name}\n« ${meta.intro} »`,
+      2400,
+    );
   }
 
   update(time: number): void {

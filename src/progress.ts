@@ -1,3 +1,4 @@
+import type { LevelShape, RoomRole } from "./faille/level/generate";
 import {
   TERRITORIES,
   TERRITORY_ORDER,
@@ -56,13 +57,20 @@ export function writeSave(save: Save): void {
 
 /**
  * Test switches from the URL (the scenario's admin mode, dev builds only):
- *   ?territory=cendres&wave=11  jump straight into a territory at a wave
+ *   ?territory=cendres&wave=11  jump straight into a wave-run territory at a wave
+ *   ?territory=goudron&room=coeur  a level territory: Entrée then that room
+ *                               (elite|coeur|prison|tresor|combat; the Élite brings its Cœur)
+ *   &seed=abc                   replay a level's map
  *   &admin                      all arms and companions, Constantine invincible, N skips a wave
  *   &reduce                     accessibility: softer control inversion and screen blur
  */
+const ROOM_TARGETS: RoomRole[] = ["elite", "coeur", "prison", "tresor", "combat"];
+
 export interface UrlFlags {
   territory: TerritoryId | null;
   wave: number | null;
+  room: RoomRole | null;
+  seed: string | null;
   admin: boolean;
   reduce: boolean;
 }
@@ -74,6 +82,8 @@ export function urlFlags(): UrlFlags {
   return {
     territory: t && t in TERRITORIES ? (t as TerritoryId) : null,
     wave: w > 0 ? w : null,
+    room: ROOM_TARGETS.find((r) => r === q.get("room")) ?? null,
+    seed: q.get("seed") || null,
     admin: import.meta.env.DEV && q.has("admin"),
     reduce: q.has("reduce"),
   };
@@ -96,4 +106,11 @@ export function unlockedTools(save: Save, admin: boolean): ToolId[] {
 
 export function ownedCompanions(save: Save, admin: boolean): CompanionId[] {
   return admin ? TERRITORY_ORDER.map((t) => TERRITORIES[t].companion) : save.companions;
+}
+
+/** The run to start: a full level, or a short one straight to the Cœur after the checkpoint. */
+export function levelShape(save: Save, t: TerritoryId, flags: UrlFlags): LevelShape {
+  if (flags.room) return { kind: "short", to: flags.room };
+  if ((save.palier[t] ?? 0) >= ELITE_PALIER) return { kind: "short", to: "coeur" };
+  return { kind: "full" };
 }

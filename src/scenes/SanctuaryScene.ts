@@ -4,7 +4,8 @@ import { addCameraFx, addUiCamera, isWebGL, lit } from "../fx/render";
 import { addSky, addWater } from "../fx/shaders";
 import { Shadows } from "../fx/shadows";
 import { createMoveKeys, facing, readMove, type Dir, type MoveKeys } from "../input";
-import { isUnlocked, loadSave, urlFlags, type Save } from "../progress";
+import { isLevelTerritory } from "../faille/arenas";
+import { ELITE_PALIER, isUnlocked, loadSave, urlFlags, type Save } from "../progress";
 import { playSfx, startMusic, stopMusic, toggleMute } from "../sfx";
 import {
   BIG,
@@ -817,6 +818,9 @@ export class SanctuaryScene extends Phaser.Scene {
     }
     if (this.save.liberated.includes(id)) return tr("freed");
     const palier = this.save.palier[id] ?? 0;
+    if (isLevelTerritory(id)) {
+      return palier >= ELITE_PALIER ? tr("resumeHeartShort") : tr("reconquer");
+    }
     return palier
       ? tr("resumeWave", { wave: palier + 1, waves: WAVES_PER_TERRITORY })
       : tr("reconquer");

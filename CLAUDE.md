@@ -21,7 +21,7 @@ This project uses **Phaser 4**, not Phaser 3. Many Phaser 3 APIs (`preFX`, `post
 - `src/sprites.ts`: loading, frame constants and animations. `src/input.ts`: movement keys. `src/ui.ts`: text styles.
 - `src/sfx.ts`: sound loading, `playSfx` (pitch variation, per-key throttle, voice cap), ambience loops, volume and mute (saved in the browser, M key and the HUD button). Territory code plays sounds with `f.sfx(key)`.
 - `src/analytics/`: play tracking with Vercel Web Analytics, outside the scenes. `events.ts` lists every event (at most 2 flat properties each), `tracker.ts` turns game facts into events, `observer.ts` listens to the Game scene's bus, `sink.ts` is the only file that knows Vercel. Dev builds log events to the console instead of sending them; `?notrack` turns tracking off.
-- The game opens in the village, whose Brèches lead into the territories. Open the map with `?scene=Map`, a territory with `?territory=cendres&wave=2`, and add `&admin` for every arm and companion, invincibility and N to skip a wave.
+- The game opens in the village, whose Brèches lead into the territories. Open the map with `?scene=Map`, a wave territory with `?territory=cendres&wave=2`, a level territory at a room with `?territory=goudron&room=coeur` (`elite|coeur|prison|tresor|combat`, replay a map with `&seed=abc`), and add `&admin` for every arm and companion, invincibility and N to skip a wave.
 
 ## Good practice
 

@@ -13,9 +13,6 @@ import type { RunHost } from "./types";
 // it; then the territory's last surge comes for the Graine while it takes
 // root. If it holds, the territory is free.
 
-/** The caged Graine's tint: dull, cold, its light held. Canvas draws no tint: it fades instead. */
-const CAGED_TINT = 0x5a4a70;
-const CAGED_ALPHA_CANVAS = 0.55;
 /** The beat between the Graine's freeing and the surge, ms. */
 const SURGE_BEAT = 2000;
 /** How long the freeing banner stays, ms. */
@@ -43,9 +40,6 @@ export class Heart {
     private readonly rng: Rng,
   ) {
     this.fight = new Burst(host);
-    const seed = host.faille.lightSeed;
-    seed?.setTint(CAGED_TINT);
-    if (!host.faille.webgl) seed?.setAlpha(CAGED_ALPHA_CANVAS);
   }
 
   get phase(): "champion" | "surge" | "done" {
