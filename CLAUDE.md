@@ -1,0 +1,88 @@
+# Heroic Game
+
+Phaser 4 game written in TypeScript, bundled with Vite, linted with oxlint and formatted with oxfmt.
+
+## Phaser skills
+
+This project uses **Phaser 4**, not Phaser 3. Many Phaser 3 APIs (`preFX`, `postFX`, pipelines, `BitmapMask`, `setMask`, ...) no longer exist.
+
+- Before writing Phaser code, load the `phaser4-core` skill, then the skill for the task (e.g. `physics-arcade`, `tweens`, `scenes`).
+- Skills live in `.claude/skills/` and are copied from `node_modules/phaser/skills`. Don't edit them by hand: after upgrading Phaser, run `pnpm skills:sync`.
+
+## Project layout
+
+- `src/scenes/`: one class per Scene. `Boot` loads assets and anims, `Map` (the territories of the Faille Noire), `Game` (a territory's 20 waves), `Sanctuary` (the village), `Hud` (UI on its own camera, launched by `Game`), `Touch` (mobile controls).
+- `src/territories.ts`: the four territories, the arms they unlock and their companion. `src/progress.ts`: the save and the URL test switches.
+- `src/faille/`: what plugs into `Game`, through the `Faille` interface in `types.ts`. The Scene keeps the game rules.
+  - `arenas/<territory>.ts`: the room, its trap and its waves (`room.ts` builds walls and floor from an ASCII map, `waves.ts` the scenario's wave order).
+  - `enemies/<family>.ts`: each fossil family's monsters and bosses. `tools/<arm>.ts`: Constantine's arms. `companions/<id>.ts`: the purified champions (`companion.ts` is their shared AI).
+- `src/fx/`: rendering helpers. `render.ts` (`isWebGL`, `lit`, `addCameraFx`), `shaders.ts` (GLSL objects and the grade filter), `shadows.ts` (blob shadows).
+- `src/autotile.ts`: 3/4-view wall tops and contact shadows, shared by the arena and the village.
+- `src/sprites.ts`: loading, frame constants and animations. `src/input.ts`: movement keys. `src/ui.ts`: text styles.
+- `src/sfx.ts`: sound loading, `playSfx` (pitch variation, per-key throttle, voice cap), ambience loops, volume and mute (saved in the browser, M key and the HUD button). Territory code plays sounds with `f.sfx(key)`.
+- The game opens in the village, whose Brèches lead into the territories. Open the map with `?scene=Map`, a territory with `?territory=cendres&wave=11`, and add `&admin` for every arm and companion, invincibility and N to skip a wave.
+
+## Good practice
+
+### Phaser 4
+
+- **WebGL guard:** lighting, filters, shaders and PointLights are WebGL only, and `Phaser.AUTO` can fall back to Canvas.
+  - Light objects with `lit(obj)` rather than calling `setLighting(true)`.
+  - Add camera effects with `addCameraFx`.
+  - Check `isWebGL(scene)` before `this.lights.addLight`, `this.add.pointlight` or `this.add.shader`.
+  - Give a Canvas fallback when the object matters to gameplay, such as the tar pools.
+- **Lights:**
+  - Call `this.lights.enable().setAmbientColor(...)` in `create()`. Without it, lit objects render black.
+  - Stay within `render.maxLights` (24, in `src/main.ts`). Prefer a raised ambient colour and cheap `pointlight` glows over many real lights.
+- **Events:** use event constants (`Phaser.Input.Keyboard.Events.KEY_DOWN + "TAB"`, `Phaser.Scenes.Events.SHUTDOWN`), never raw strings.
+- **Scene state and cleanup:**
+  - Scenes restart (`scene.restart()`, TAB between scenes), so reset all state at the top of `create()`, not in field initialisers.
+  - Remove listeners and stop launched scenes on `SHUTDOWN`.
+  - Register shared render nodes once per game (`registerShaders` checks `hasNode`).
+- **Shaders:**
+  - `outTexCoord.y` is 0 at the bottom.
+  - Output premultiplied alpha.
+  - Use the shared `PRECISION` header (highp when the GPU has it). Phones run `mediump` as real 16-bit floats, so `sin(x) * 43758.5` hashes and growing time values overflow to NaN and draw black. Keep hash inputs small.
+  - Set every uniform yourself, including time from `game.loop.getDuration()`.
+- **Pooling:** pool frequent objects (seeds and oil shots in Arcade groups, flashes in a light pool) and reuse burst emitters with `explode()` instead of creating new ones.
+
+### 3/4 view and depth
+
+- **Depth order:** depth is the y of an object's feet: `setDepth(y + offset)`, updated each frame for moving actors. Floor tiles sit at 0, decals and shadows at 1–3. Overlays sit at 8000–9500: fog and sky at 8800, particles in the air, the HUD text at 10000.
+- **Walls:** a wall block draws at the y of its bottom edge. Colliders on wall tops facing the floor are tucked 14 px, so actors can walk behind them.
+- **Shadows:** actors get a blob shadow from `Shadows`, not one baked into their sprite. Large static scenery, such as the trees and the windmill, can keep a baked one.
+- **Lighting stays consistent per scene:** the arena is lit by torches and the Graine-Lumière, the village by a sun that follows the camera. Shadows lean away from that light.
+
+### Code
+
+- TypeScript is strict (`noUncheckedIndexedAccess`, `noUnusedLocals`). Avoid `any`, and cast Phaser callback arguments to the precise type.
+- Keep tuning data (enemy stats, layouts, colours) in typed constant tables at the top of a file, with a short comment for each.
+- Comments explain why, or describe the game design, not what the next line does.
+- Game text is in French, with the setting's names (Constantine, Graine-Lumière, Sève, ...). Code and comments are in English.
+- Interface text goes through `tr(key, vars)` from `src/i18n.ts` (French and English tables; the choice is saved and shared with the landing page). The setting's names stay French in both. Story text (monster fiches, boss banners, territory intros) is French only for now.
+- On the landing page, mark translatable elements with `data-i18n` (or `data-i18n-alt` / `data-i18n-content`) and add the English to `src/landing-i18n.ts`, keyed by the French text. Dev builds warn in the console about a missing translation.
+- Use seeded randomness (`Phaser.Math.RandomDataGenerator` with a fixed seed) for level dressing, so layouts stay stable between runs.
+- Don't leave dead code, unused exports or unused assets behind. When removing a sheet or frame, update the generator and `src/sprites.ts` together.
+- Run `pnpm check` before calling a change done. For visual changes, also look at the running game.
+
+## Sprites
+
+All art is drawn in code: `scripts/sprites/<type>.mjs` (characters, enemies, combat, tiles, props, scenery, fx, tools) draws it, and `scripts/generate-sprites.mjs` lists every sheet. Each territory draws its own sheets in `scripts/sprites/<territory>.mjs` (its room, monsters, companion and arm icons), merged into the table; `recolor` in `core.mjs` reskins a shared sheet.
+
+- `pnpm sprites` writes `public/assets/sprites/<type>/<key>.png` (plus `<key>_n.png` normal maps), `src/sheets.gen.ts` (the table the game loads) and `resources/sprites-preview.png`. Never edit these outputs by hand.
+- Frame indexes (`TILE`, `WALL`, `DECOR`, ...) live in `src/sprites.ts` and must follow the frame order in the generator.
+
+## Sound
+
+All sound is synthesised in code too: `scripts/sfx/<group>.mjs` (player, game, arms, territories) renders each sound on the small synth in `scripts/sfx/core.mjs`, and `scripts/generate-sfx.mjs` lists them, with a loudness target per sound.
+
+- `pnpm sfx` writes `public/assets/sfx/<key>.wav` (22050 Hz mono, `<key>-<n>.wav` for variants) and `src/sfx.gen.ts` (the key table, and the `SfxKey` type). Never edit these outputs by hand. It prints each file's length, peak and loudness, and checks the ambience loop seams.
+- Keep randomness seeded (the `r` passed to each sound) so the files stay the same between runs. Tune how often and how loud a key plays in the `TUNING` table of `src/sfx.ts`.
+- Frequent sounds (shots, steps, hits) stay quiet and throttled; purification sounds joyful, never like a death.
+
+## Commands
+
+- `pnpm dev`: dev server on http://localhost:8080
+- `pnpm check`: typecheck + lint + format check (also run by the pre-commit hook)
+- `pnpm build`: production build into `dist/`
+- `pnpm sfx`: regenerate the sound effects

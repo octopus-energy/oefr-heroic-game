@@ -1,28 +1,682 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Heroic Game</title>
-    <style>
-      html,
-      body {
-        margin: 0;
-        padding: 0;
-        height: 100%;
-        background: #111;
-      }
-      #game {
-        width: 100%;
-        height: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-    </style>
+    <title data-i18n>Constantine et le Sanctuaire Vivant</title>
+    <meta
+      data-i18n-content
+      name="description"
+      content="Incarnez un petit poulpe courageux, rebâtissez un village autosuffisant avec l’aide de Mère Nature et repoussez les armées fossiles du Troll du Pétrole."
+    />
+    <meta name="theme-color" content="#100030" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+10&display=swap" />
+    <link rel="stylesheet" href="/src/landing.css" />
   </head>
   <body>
-    <div id="game"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-Leaf" viewBox="0 0 16 16">
+        <path
+          d="M 7.438 1.573 C 5.288 1.573 3.47 2.837 2.852 4.58 C 3.771 4.163 4.807 3.93 5.906 3.93 L 8.313 3.93 C 8.553 3.93 8.75 4.107 8.75 4.323 C 8.75 4.539 8.553 4.715 8.313 4.715 L 7.875 4.715 L 5.906 4.715 C 5.452 4.715 5.012 4.762 4.588 4.848 C 3.88 4.993 3.221 5.251 2.636 5.602 C 1.047 6.552 0 8.174 0 10.018 L 0 10.411 C 0 10.737 0.293 11 0.656 11 C 1.02 11 1.313 10.737 1.313 10.411 L 1.313 10.018 C 1.313 8.822 1.879 7.747 2.784 6.994 C 3.325 8.847 5.204 10.214 7.438 10.214 L 7.465 10.214 C 11.077 10.197 14 7.001 14 3.061 C 14 2.015 13.795 1.021 13.423 0.125 C 13.352 -0.045 13.076 -0.037 12.98 0.122 C 12.466 0.986 11.449 1.573 10.281 1.573 L 7.438 1.573 Z"
+          fill="currentColor"
+          fill-rule="evenodd"
+          transform="matrix(1 0 0 1 1 3)"
+        />
+      </symbol>
+      <symbol id="i-WindTurbine" viewBox="0 0 16 16">
+        <path
+          d="M 12.502 11.531 L 12.488 11.505 L 10.184 6.957 C 10.072 6.72 9.887 6.524 9.655 6.395 C 9.428 6.265 9.164 6.208 8.902 6.234 L 8.288 6.266 L 10.494 1.292 L 10.494 1.286 C 10.585 1.079 10.594 0.847 10.52 0.634 C 10.472 0.497 10.393 0.374 10.289 0.272 C 10.224 0.209 10.15 0.155 10.071 0.11 L 10.038 0.091 L 9.999 0.078 C 9.927 0.046 9.852 0.022 9.774 0.007 C 9.686 -0.004 9.597 -0.002 9.51 0.013 C 9.469 0.018 9.43 0.026 9.391 0.039 C 9.191 0.092 9.015 0.208 8.889 0.369 L 8.869 0.388 L 5.997 4.619 C 5.842 4.83 5.759 5.083 5.759 5.342 C 5.759 5.602 5.842 5.855 5.997 6.066 L 6.314 6.537 L 0.832 7.158 C 0.602 7.181 0.389 7.289 0.238 7.461 C 0.142 7.57 0.072 7.698 0.033 7.836 C 0.011 7.925 0 8.016 0 8.107 L 0 8.139 L 0.007 8.178 C 0.014 8.255 0.032 8.331 0.059 8.404 C 0.093 8.486 0.14 8.563 0.198 8.63 C 0.231 8.669 0.264 8.701 0.277 8.714 C 0.424 8.856 0.614 8.947 0.819 8.973 L 0.845 8.979 L 6.03 9.302 C 6.204 9.317 6.38 9.295 6.545 9.237 L 6.545 14.263 C 6.544 14.341 6.56 14.418 6.59 14.491 C 6.621 14.563 6.666 14.628 6.722 14.684 C 6.779 14.739 6.846 14.783 6.919 14.812 C 6.993 14.842 7.072 14.857 7.152 14.857 L 7.687 14.857 C 7.767 14.857 7.846 14.842 7.92 14.812 C 7.994 14.783 8.061 14.739 8.117 14.684 C 8.174 14.628 8.218 14.563 8.249 14.491 C 8.279 14.418 8.295 14.341 8.295 14.263 L 8.295 9.018 L 10.884 12.428 L 10.884 12.435 C 11.022 12.616 11.224 12.74 11.452 12.784 C 11.596 12.812 11.746 12.805 11.887 12.764 C 11.976 12.743 12.061 12.708 12.138 12.661 L 12.171 12.642 L 12.204 12.622 C 12.27 12.577 12.328 12.523 12.376 12.461 C 12.429 12.392 12.471 12.316 12.502 12.235 C 12.517 12.199 12.528 12.162 12.535 12.125 C 12.593 11.929 12.582 11.719 12.502 11.531 Z M 8.202 7.332 C 8.133 7.468 8.028 7.585 7.898 7.668 C 7.768 7.752 7.617 7.8 7.462 7.807 C 7.306 7.814 7.151 7.781 7.013 7.71 C 6.875 7.64 6.759 7.534 6.677 7.405 C 6.595 7.276 6.549 7.127 6.545 6.975 C 6.541 6.823 6.579 6.672 6.654 6.539 C 6.729 6.406 6.84 6.295 6.974 6.217 C 7.108 6.14 7.261 6.099 7.416 6.098 C 7.566 6.097 7.713 6.133 7.843 6.203 C 7.974 6.274 8.084 6.376 8.163 6.5 C 8.242 6.623 8.287 6.765 8.294 6.911 C 8.301 7.056 8.269 7.202 8.202 7.332 Z"
+          fill="currentColor"
+          fill-rule="evenodd"
+          transform="matrix(1 0 0 1 1.714 0.571)"
+        />
+      </symbol>
+      <symbol id="i-Heart" viewBox="0 0 16 16">
+        <path
+          d="M 6.996 12.955 C 7.176 12.955 7.439 12.817 7.653 12.679 C 11.517 10.19 13.992 7.273 13.992 4.321 C 13.992 1.77 12.229 0 10.024 0 C 8.648 0 7.618 0.76 6.996 1.894 C 6.388 0.76 5.351 0 3.975 0 C 1.763 0 0 1.77 0 4.321 C 0 7.273 2.482 10.19 6.339 12.679 C 6.554 12.817 6.816 12.955 6.996 12.955 Z"
+          fill="currentColor"
+          fill-rule="evenodd"
+          transform="matrix(1 0 0 1 1.004 1.522)"
+        />
+      </symbol>
+      <symbol id="i-SolarPanel" viewBox="0 0 16 16">
+        <path
+          d="M 2.733 0 C 2.009 0 1.387 0.504 1.245 1.205 L 0.03 7.205 C -0.158 8.133 0.559 9 1.518 9 L 6.668 9 L 6.668 10.5 L 5.149 10.5 C 4.729 10.5 4.39 10.835 4.39 11.25 C 4.39 11.665 4.729 12 5.149 12 L 9.706 12 C 10.126 12 10.465 11.665 10.465 11.25 C 10.465 10.835 10.126 10.5 9.706 10.5 L 8.187 10.5 L 8.187 9 L 13.337 9 C 14.296 9 15.015 8.135 14.827 7.205 L 13.612 1.205 C 13.467 0.504 12.846 0 12.122 0 L 2.733 0 Z M 6.025 1.5 L 8.83 1.5 L 9.077 3.938 L 5.778 3.938 L 6.025 1.5 Z M 4.634 3.938 L 2.239 3.938 L 2.733 1.5 L 4.879 1.5 L 4.634 3.938 Z M 2.012 5.063 L 4.52 5.063 L 4.273 7.5 L 1.518 7.5 L 2.012 5.063 Z M 5.664 5.063 L 9.191 5.063 L 9.438 7.5 L 5.417 7.5 L 5.664 5.063 Z M 10.335 5.063 L 12.843 5.063 L 13.337 7.5 L 10.584 7.5 L 10.335 5.063 Z M 12.613 3.938 L 10.221 3.938 L 9.974 1.5 L 12.119 1.5 L 12.865 1.352 L 12.122 1.5 L 12.615 3.938 L 12.613 3.938 Z"
+          fill="currentColor"
+          fill-rule="evenodd"
+          transform="matrix(1 0 0 1 0.571 2.286)"
+        />
+      </symbol>
+      <symbol id="i-Bolt" viewBox="0 0 16 16">
+        <path
+          d="M 2.6 11.267 C 2.794 10.757 3.337 9.314 3.838 7.984 C 4.094 7.305 4.338 6.655 4.519 6.175 L 4.967 4.981 L 7.987 4.981 C 8.238 4.981 8.478 5.08 8.655 5.257 C 8.83 5.432 8.929 5.668 8.932 5.915 C 8.937 6.155 8.869 6.391 8.736 6.591 L 8.723 6.611 L 4.326 12.245 C 4.239 12.38 4.124 12.493 3.988 12.578 C 3.897 12.636 3.798 12.678 3.695 12.706 C 3.467 12.767 3.269 12.717 3.164 12.682 C 3.099 12.66 2.977 12.614 2.86 12.515 C 2.695 12.375 2.578 12.187 2.525 11.976 C 2.465 11.737 2.492 11.486 2.6 11.267 Z"
+          fill="currentColor"
+          fill-rule="evenodd"
+          transform="matrix(1 0 0 1 3.592 1.633)"
+        />
+        <path
+          d="M 6.332 1.468 C 6.138 1.978 5.595 3.42 5.094 4.75 C 4.839 5.43 4.594 6.08 4.414 6.56 L 3.965 7.754 L 0.945 7.754 C 0.694 7.754 0.454 7.655 0.277 7.477 C 0.102 7.303 0.003 7.066 0 6.819 C -0.005 6.579 0.063 6.343 0.196 6.143 L 0.209 6.123 L 4.607 0.49 C 4.693 0.355 4.808 0.241 4.944 0.156 C 5.035 0.099 5.134 0.056 5.238 0.029 C 5.466 -0.032 5.663 0.018 5.768 0.053 C 5.833 0.075 5.955 0.12 6.073 0.22 C 6.237 0.359 6.355 0.548 6.407 0.759 C 6.467 0.997 6.44 1.249 6.332 1.468 Z"
+          fill="currentColor"
+          fill-rule="evenodd"
+          transform="matrix(1 0 0 1 3.592 1.633)"
+        />
+      </symbol>
+      <symbol id="i-ArrowRight" viewBox="0 0 16 16">
+        <path
+          d="M 10.07 5.109 C 10.357 4.812 10.357 4.329 10.07 4.031 L 6.397 0.223 C 6.11 -0.074 5.644 -0.074 5.357 0.223 C 5.07 0.521 5.07 1.004 5.357 1.301 L 7.779 3.81 L 0.735 3.81 C 0.328 3.81 0 4.15 0 4.571 C 0 4.993 0.328 5.333 0.735 5.333 L 7.777 5.333 L 5.359 7.842 C 5.072 8.139 5.072 8.622 5.359 8.92 C 5.646 9.217 6.112 9.217 6.399 8.92 L 10.073 5.112 L 10.07 5.109 Z"
+          fill="currentColor"
+          fill-rule="evenodd"
+          transform="matrix(1 0 0 1 2.857 3.429)"
+        />
+      </symbol>
+    </svg>
+
+    <header class="wrap bar">
+      <img src="/landing/octopus-energy.png" alt="Octopus Energy" width="221" height="28" />
+      <div class="lang" role="group" aria-label="Langue / Language">
+        <button type="button" data-lang="fr" lang="fr">FR</button>
+        <button type="button" data-lang="en" lang="en">EN</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="wrap hero">
+        <div class="hero__glow"></div>
+        <div class="hero__text">
+          <div><span data-i18n class="chip">Huit bras, une planète à réparer.</span></div>
+          <h1 data-i18n>Constantine et le Sanctuaire <span class="accent-pink">Vivant</span></h1>
+          <p data-i18n class="lead">
+            Incarnez un petit poulpe courageux ! Rebâtissez un village autosuffisant avec l’aide de
+            Mère Nature et repoussez les armées fossiles du Troll du Pétrole.
+          </p>
+          <div id="cta-hero">
+            <a data-i18n class="btn" href="./game.html" data-play>Jouer maintenant</a>
+            <span class="hud" aria-hidden="true"
+              ><i></i><i></i><i></i><i></i><i></i><i></i><b></b
+            ></span>
+          </div>
+        </div>
+        <div class="hero__art">
+          <figure class="screen">
+            <img
+              src="/landing/screens/marais.png"
+              data-i18n-alt
+              alt="Capture du jeu : Constantine et ses compagnons face au Grand Gluant dans le Marais de Goudron"
+              width="640"
+              height="360"
+            />
+            <figcaption data-i18n>Marais de Goudron · Vague 10</figcaption>
+          </figure>
+          <img
+            class="hero__mascot"
+            src="/landing/constantine.png"
+            data-i18n-alt
+            alt="Constantine, le petit poulpe rose"
+            width="240"
+            height="269"
+          />
+        </div>
+      </section>
+
+      <section class="wrap story">
+        <div class="story__media">
+          <figure class="screen">
+            <img
+              src="/landing/screens/faille.png"
+              data-i18n-alt
+              alt="Capture du jeu : la carte de la Faille Noire et ses quatre territoires"
+              width="640"
+              height="360"
+              loading="lazy"
+            />
+            <figcaption>La Faille Noire</figcaption>
+          </figure>
+        </div>
+        <div class="story__text">
+          <h2 data-i18n>L’histoire</h2>
+          <p data-i18n class="copy">
+            Verdélia vivait au rythme du soleil, du vent et des marées. Puis Uranium, la Terreur
+            Atomique, est tombé du ciel et a terrassé Constantine. Sa chute a ouvert la Faille
+            Noire, par où le Troll du Pétrole est remonté. Il ne reste à Mère Nature qu’une branche
+            verte.
+          </p>
+          <p data-i18n class="copy">
+            Constantine a huit bras et un village à rebâtir : repousser les armées fossiles de
+            Mazoutor dans la Faille Noire, rapporter des ressources, agrandir le Sanctuaire, puis
+            repartir avec plus de force. Les champion·nes fossiles vaincu·es sont purifié·es et
+            deviennent ses compagnon·nes.
+          </p>
+          <p data-i18n class="copy">
+            Quand le village couvre seul ses besoins, de jour comme de nuit, Uranium revient, attiré
+            par sa lumière. Le dernier combat a lieu là où tout a commencé.
+          </p>
+        </div>
+      </section>
+
+      <div class="band">
+        <section class="wrap section">
+          <div class="head head--chip">
+            <span data-i18n class="chip">Stratégie &amp; combat</span>
+            <h2 data-i18n>Ce qui vous attend</h2>
+          </div>
+          <div class="grid grid--features">
+            <div class="feature">
+              <figure class="screen">
+                <img
+                  src="/landing/screens/village.png"
+                  data-i18n-alt
+                  alt="Capture du jeu : le Sanctuaire, le village à faire renaître"
+                  width="640"
+                  height="360"
+                  loading="lazy"
+                />
+                <figcaption data-i18n>Le Sanctuaire</figcaption>
+              </figure>
+              <div class="card card--raised stack">
+                <h3 data-i18n class="h3-lg">Faites renaître votre village</h3>
+                <p data-i18n>
+                  Bâtissez un village 100 % autosuffisant et générez vos propres ressources. Pilotez
+                  votre réseau énergétique en temps réel pour prospérer.
+                </p>
+              </div>
+            </div>
+            <div class="feature">
+              <figure class="screen">
+                <img
+                  src="/landing/screens/plaines.png"
+                  data-i18n-alt
+                  alt="Capture du jeu : un combat contre la Bulle-Mère dans les Plaines Brumeuses"
+                  width="640"
+                  height="360"
+                  loading="lazy"
+                />
+                <figcaption>Plaines Brumeuses</figcaption>
+              </figure>
+              <div class="card card--raised stack">
+                <h3 data-i18n class="h3-lg">
+                  Repoussez les armées fossiles et purifiez vos ennemis
+                </h3>
+                <p data-i18n>
+                  Chaque nuit, repoussez des vagues d’ennemis fossiles grâce à des pouvoirs spéciaux
+                  ! Débloquez des capacités naturelles dévastatrices pour protéger votre sanctuaire.
+                </p>
+              </div>
+            </div>
+            <div class="feature">
+              <figure class="screen">
+                <img
+                  src="/landing/screens/port.png"
+                  data-i18n-alt
+                  alt="Capture du jeu : le Port Rouillé, plongé dans le noir"
+                  width="640"
+                  height="360"
+                  loading="lazy"
+                />
+                <figcaption data-i18n>Port Rouillé, la nuit</figcaption>
+              </figure>
+              <div class="card card--raised stack">
+                <h3 data-i18n class="h3-lg">Survivez aux nuits de tempête</h3>
+                <p data-i18n>
+                  Tempête, sable, calme plat, inondation, incendie : la nuit met votre village à
+                  l’épreuve. Blandine vous prévient la veille. Variez vos sources d’énergie et
+                  stockez le soleil du jour pour tenir jusqu’au matin.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div class="banner">
+            <span class="icon-pink"
+              ><svg class="icon" width="40" height="40" aria-hidden="true">
+                <use href="#i-Leaf" /></svg
+            ></span>
+            <p data-i18n>
+              Unissez vos forces à celles de Mère Nature pour libérer la planète des énergies
+              fossiles !
+            </p>
+          </div>
+        </section>
+      </div>
+
+      <section class="wrap section">
+        <div class="head">
+          <h2 data-i18n>Quatre territoires, quatre ambiances</h2>
+          <p data-i18n class="copy">
+            Chaque arène de la Faille Noire porte la marque de l’énergie fossile qui l’occupe. Vingt
+            vagues, un mini-boss, un champion à purifier, et le territoire est libéré.
+          </p>
+        </div>
+        <div class="grid grid--4">
+          <div class="territory">
+            <figure class="screen">
+              <img
+                src="/landing/screens/marais.png"
+                data-i18n-alt
+                alt="Capture : le Marais de Goudron"
+                width="640"
+                height="360"
+                loading="lazy"
+              />
+            </figure>
+            <div class="card stack stack--tight">
+              <h3>Marais de Goudron</h3>
+              <p data-i18n class="accent">Pétrole · le Grand Gluant</p>
+              <p data-i18n class="mood">
+                Un marécage noir et poisseux, sous des torches vacillantes.
+              </p>
+            </div>
+          </div>
+          <div class="territory">
+            <figure class="screen">
+              <img
+                src="/landing/screens/plaines.png"
+                data-i18n-alt
+                alt="Capture : les Plaines Brumeuses"
+                width="640"
+                height="360"
+                loading="lazy"
+              />
+            </figure>
+            <div class="card stack stack--tight">
+              <h3>Plaines Brumeuses</h3>
+              <p data-i18n class="accent">Gaz · la Bulle-Mère</p>
+              <p data-i18n class="mood">Des prairies fanées, noyées sous une brume épaisse.</p>
+            </div>
+          </div>
+          <div class="territory">
+            <figure class="screen">
+              <img
+                src="/landing/screens/mines.png"
+                data-i18n-alt
+                alt="Capture : les Mines de Cendres"
+                width="640"
+                height="360"
+                loading="lazy"
+              />
+            </figure>
+            <div class="card stack stack--tight">
+              <h3>Mines de Cendres</h3>
+              <p data-i18n class="accent">Charbon · le Mineur de Cendres</p>
+              <p data-i18n class="mood">Des galeries brûlantes, où la suie flotte dans l’air.</p>
+            </div>
+          </div>
+          <div class="territory">
+            <figure class="screen">
+              <img
+                src="/landing/screens/port.png"
+                data-i18n-alt
+                alt="Capture : le Port Rouillé"
+                width="640"
+                height="360"
+                loading="lazy"
+              />
+            </figure>
+            <div class="card stack stack--tight">
+              <h3>Port Rouillé</h3>
+              <p data-i18n class="accent">Huile · la Chaudière Folle</p>
+              <p data-i18n class="mood">
+                Des quais rongés de rouille, au grondement des chaudières.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="band">
+        <section class="wrap section">
+          <div class="head">
+            <h2 data-i18n>Huit bras, huit outils</h2>
+            <p data-i18n class="copy">
+              Un poulpe-jardinier sait tout faire en même temps : planter, réparer et défendre.
+            </p>
+          </div>
+          <div class="grid grid--4">
+            <div>
+              <div class="card card--alt stack">
+                <span class="slot-icon"
+                  ><img src="/assets/sprites/tools/tool-lance.png" alt="" width="16" height="16"
+                /></span>
+                <h3>Lance-Graines</h3>
+                <p data-i18n class="copy">Plantez à distance et tirez en pleine vague.</p>
+              </div>
+            </div>
+            <div>
+              <div class="card card--alt stack">
+                <span class="slot-icon"
+                  ><img src="/assets/sprites/tools/tool-arrosoir.png" alt="" width="16" height="16"
+                /></span>
+                <h3>Arrosoir de Pluie</h3>
+                <p data-i18n class="copy">
+                  Les cultures poussent plus vite, vos alliés guérissent.
+                </p>
+              </div>
+            </div>
+            <div>
+              <div class="card card--alt stack">
+                <span class="slot-icon"
+                  ><img src="/assets/sprites/tools/tool-cle.png" alt="" width="16" height="16"
+                /></span>
+                <h3>Clé des Fées</h3>
+                <p data-i18n class="copy">Réparez le village et posez des tourelles de lierre.</p>
+              </div>
+            </div>
+            <div>
+              <div class="card card--alt stack">
+                <span class="slot-icon"
+                  ><img src="/assets/sprites/tools/tool-bouclier.png" alt="" width="16" height="16"
+                /></span>
+                <h3>Bouclier-Feuille</h3>
+                <p data-i18n class="copy">Protégez un bâtiment la nuit et bloquez les coups.</p>
+              </div>
+            </div>
+            <div>
+              <div class="card card--alt stack">
+                <span class="slot-icon"
+                  ><img src="/assets/sprites/tools/tool-lanterne.png" alt="" width="16" height="16"
+                /></span>
+                <h3>Lanterne Solaire</h3>
+                <p data-i18n class="copy">Éclairez les zones sombres, faites fondre le goudron.</p>
+              </div>
+            </div>
+            <div>
+              <div class="card card--alt stack">
+                <span class="slot-icon"
+                  ><img src="/assets/sprites/tools/tool-souffle.png" alt="" width="16" height="16"
+                /></span>
+                <h3>Souffle-Vent</h3>
+                <p data-i18n class="copy">Relancez les moulins, repoussez les ennemis.</p>
+              </div>
+            </div>
+            <div>
+              <div class="card card--alt stack">
+                <span class="slot-icon"
+                  ><img src="/assets/sprites/tools/tool-filet.png" alt="" width="16" height="16"
+                /></span>
+                <h3>Filet des Marées</h3>
+                <p data-i18n class="copy">
+                  Évacuez les inondations, immobilisez un groupe d’ennemis.
+                </p>
+              </div>
+            </div>
+            <div>
+              <div class="card card--alt stack">
+                <span class="slot-icon"
+                  ><svg class="icon" width="32" height="32" aria-hidden="true">
+                    <use href="#i-Heart" /></svg
+                ></span>
+                <h3 data-i18n>Cœur de Mère Nature</h3>
+                <p data-i18n class="copy">Bénissez tout le village et purifiez vos ennemis.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div>
+        <section class="wrap section">
+          <div class="head">
+            <h2 data-i18n>Les méchant·es ne meurent pas : on les purifie</h2>
+            <p data-i18n class="copy">
+              Chaque champion·ne fossile vaincu·e devient un·e compagnon·ne fidèle, au village comme
+              au combat.
+            </p>
+          </div>
+          <div class="grid grid--4">
+            <div>
+              <div class="card card--raised stack">
+                <span class="pet" aria-hidden="true"
+                  ><span
+                    class="sprite"
+                    style="background-image: url(/assets/sprites/companions/sol.png)"
+                  ></span
+                ></span>
+                <h3 data-i18n>Sol, le Chien Soleil</h3>
+                <p data-i18n class="accent">Ancien Grand Gluant, né du pétrole</p>
+                <p data-i18n>Booste vos Fleurs-Soleil et fonce sur les ennemis.</p>
+              </div>
+            </div>
+            <div>
+              <div class="card card--raised stack">
+                <span class="pet" aria-hidden="true"
+                  ><span
+                    class="sprite"
+                    style="background-image: url(/assets/sprites/companions/methis.png)"
+                  ></span
+                ></span>
+                <h3 data-i18n>Méthis, le Chat Biométhane</h3>
+                <p data-i18n class="accent">Ancienne Bulle-Mère, née du gaz</p>
+                <p data-i18n>Transforme les déchets en énergie et soigne en ronronnant.</p>
+              </div>
+            </div>
+            <div>
+              <div class="card card--raised stack">
+                <span class="pet" aria-hidden="true"
+                  ><span
+                    class="sprite"
+                    style="background-image: url(/assets/sprites/companions/tiede.png)"
+                  ></span
+                ></span>
+                <h3 data-i18n>Tiède, la Taupe Géothermale</h3>
+                <p data-i18n class="accent">Ancien Mineur de Cendres, né du charbon</p>
+                <p data-i18n>Chauffe vos serres et creuse sous les ennemis.</p>
+              </div>
+            </div>
+            <div>
+              <div class="card card--raised stack">
+                <span class="pet" aria-hidden="true"
+                  ><span
+                    class="sprite"
+                    style="background-image: url(/assets/sprites/companions/ondine.png)"
+                  ></span
+                ></span>
+                <h3 data-i18n>Ondine, la Loutre des Marées</h3>
+                <p data-i18n class="accent">Ancienne Chaudière Folle, née de l’huile</p>
+                <p data-i18n>Fait tourner les Roues des Marées et renverse les ennemis.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="wrap section">
+        <div class="head">
+          <h2 data-i18n>Les habitant·es du Sanctuaire</h2>
+          <p data-i18n class="copy">
+            Chaque habitant·e sauvé·e s’installe au village, ouvre un bâtiment et vous parle à la
+            première personne.
+          </p>
+        </div>
+        <div class="grid grid--3">
+          <div>
+            <div class="card card--alt stack stack--tight">
+              <h3>Mère Nature</h3>
+              <p data-i18n class="accent">Narratrice et guide</p>
+              <p data-i18n>
+                Il ne me reste qu’une branche. Mais huit bras vont me prêter main-forte. Et toi, tu
+                as le temps.
+              </p>
+            </div>
+          </div>
+          <div>
+            <div class="card card--alt stack stack--tight">
+              <h3 data-i18n>Blandine l’Hirondelle</h3>
+              <p data-i18n class="accent">Prévient des catastrophes</p>
+              <p data-i18n>
+                Je vole partout, je vois tout, et je te préviens toujours avant l’orage.
+              </p>
+            </div>
+          </div>
+          <div>
+            <div class="card card--alt stack stack--tight">
+              <h3 data-i18n>Greg Jackson, l’Énergéticien</h3>
+              <p data-i18n class="accent">Ouvre l’Atelier des Énergies</p>
+              <p data-i18n>
+                Je suis sûr qu’on peut faire tourner tout un village avec le vent et le soleil.
+              </p>
+            </div>
+          </div>
+          <div>
+            <div class="card card--alt stack stack--tight">
+              <h3 data-i18n>Zizou, le Champion du Pré</h3>
+              <p data-i18n class="accent">Ouvre le Terrain d’entraînement</p>
+              <p data-i18n>Sur le terrain comme dans la Faille, on gagne en équipe.</p>
+            </div>
+          </div>
+          <div>
+            <div class="card card--alt stack stack--tight">
+              <h3 data-i18n>Céline Stein, la Tisseuse de Réseaux</h3>
+              <p data-i18n class="accent">Relie les bâtiments</p>
+              <p data-i18n>
+                Un réseau, c’est comme une famille : quand chacun partage, personne ne manque de
+                rien.
+              </p>
+            </div>
+          </div>
+          <div>
+            <div class="card card--alt stack stack--tight">
+              <h3 data-i18n>Céline Dion, la Voix des Marées</h3>
+              <p data-i18n class="accent">Calme les tempêtes</p>
+              <p data-i18n>Tant que ce phare brillera, ma voix portera jusqu’au large.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="band">
+        <section class="wrap section section--split">
+          <div class="split__text">
+            <span data-i18n class="chip">Apprendre en jouant</span>
+            <h2 data-i18n>Le saviez-vous ?</h2>
+            <p data-i18n class="copy">
+              Chaque élément du jeu correspond à une vraie solution énergétique. Le Grimoire de Mère
+              Nature vous la fait découvrir, sans jamais interrompre la partie.
+            </p>
+          </div>
+          <div class="split__list">
+            <div class="card card--alt pair">
+              <span class="icon-pink"
+                ><svg class="icon" width="32" height="32" aria-hidden="true">
+                  <use href="#i-SolarPanel" /></svg
+              ></span>
+              <p class="pair__game">Fleur-Soleil</p>
+              <span class="icon-accent"
+                ><svg class="icon" width="24" height="24" aria-hidden="true">
+                  <use href="#i-ArrowRight" /></svg
+              ></span>
+              <p data-i18n class="pair__real">Panneau solaire : le jour seulement</p>
+            </div>
+            <div class="card card--alt pair">
+              <span class="icon-pink"
+                ><svg class="icon" width="32" height="32" aria-hidden="true">
+                  <use href="#i-WindTurbine" /></svg
+              ></span>
+              <p class="pair__game">Moulin-Chanteur</p>
+              <span class="icon-accent"
+                ><svg class="icon" width="24" height="24" aria-hidden="true">
+                  <use href="#i-ArrowRight" /></svg
+              ></span>
+              <p data-i18n class="pair__real">Éolienne : arrêt par calme plat</p>
+            </div>
+            <div class="card card--alt pair">
+              <span class="icon-pink"
+                ><svg class="icon" width="32" height="32" aria-hidden="true">
+                  <use href="#i-Bolt" /></svg
+              ></span>
+              <p class="pair__game">Coquillage de Lune</p>
+              <span class="icon-accent"
+                ><svg class="icon" width="24" height="24" aria-hidden="true">
+                  <use href="#i-ArrowRight" /></svg
+              ></span>
+              <p data-i18n class="pair__real">Batterie : le jour tient la nuit</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="wrap section">
+        <h2 data-i18n>Questions fréquentes</h2>
+        <div class="grid grid--2">
+          <div>
+            <div class="card card--raised stack stack--tight">
+              <h3 data-i18n>Est-ce gratuit ?</h3>
+              <p data-i18n>Oui. Le jeu est gratuit et ne propose aucun achat.</p>
+            </div>
+          </div>
+          <div>
+            <div class="card card--raised stack stack--tight">
+              <h3 data-i18n>Sur quoi puis-je jouer ?</h3>
+              <p data-i18n>
+                Dans votre navigateur, depuis un simple lien, sur ordinateur et sur mobile (en mode
+                paysage).
+              </p>
+            </div>
+          </div>
+          <div>
+            <div class="card card--raised stack stack--tight">
+              <h3 data-i18n>Combien de temps dure l’aventure ?</h3>
+              <p data-i18n>
+                Environ 5 h de jeu actif, réparties sur une dizaine de jours : les chantiers
+                avancent en temps réel, même jeu fermé. Chaque session dure 15 à 30 minutes.
+              </p>
+            </div>
+          </div>
+          <div>
+            <div class="card card--raised stack stack--tight">
+              <h3 data-i18n>Ma partie est-elle sauvegardée ?</h3>
+              <p data-i18n>
+                [À définir : sauvegarde dans le navigateur seulement, ou avec un compte pour passer
+                de l’ordinateur au mobile ?]
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="band">
+        <section class="wrap section section--split">
+          <img
+            class="closing__art"
+            src="/landing/constantine-transat.png"
+            data-i18n-alt
+            alt="Constantine en transat, avec des lunettes de soleil"
+            width="320"
+            height="320"
+            loading="lazy"
+          />
+          <div class="closing__text">
+            <h2 data-i18n class="closing__title">Prêt·e à rebâtir Verdélia ?</h2>
+            <p data-i18n class="lead">
+              Un village à faire renaître, un Troll à rendormir, un titan à apaiser. Constantine
+              n’attend que vous.
+            </p>
+            <div id="cta-bottom">
+              <a data-i18n class="btn" href="./game.html" data-play>Jouer maintenant</a>
+            </div>
+            <p data-i18n class="copy">Gratuit · Sans achat · Ordinateur et mobile · Tous publics</p>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="wrap bar bar--footer">
+      <img
+        src="/landing/octopus-energy.png"
+        alt="Octopus Energy"
+        width="189"
+        height="24"
+        loading="lazy"
+      />
+      <p data-i18n>
+        Mentions légales · Crédits · octopusenergy.fr · Hackathon Octopus Energy France
+      </p>
+    </footer>
+
+    <!-- Shown once both in-page Play buttons have scrolled out of view -->
+    <div class="float" id="float-play" hidden>
+      <a data-i18n class="btn" href="./game.html" data-play>Jouer maintenant</a>
+    </div>
+
+    <script type="module" src="/src/landing.ts"></script>
   </body>
 </html>

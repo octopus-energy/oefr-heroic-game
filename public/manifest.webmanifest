@@ -1,0 +1,9 @@
+{
+  "name": "Heroic Game",
+  "short_name": "Heroic",
+  "start_url": "./game.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#100030",
+  "theme_color": "#100030"
+}

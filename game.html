@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Heroic Game</title>
+    <!-- "Add to Home Screen" opens the game without the browser bars (the iPhone has no fullscreen API) -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#100030" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: #111;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+      }
+      /* The stage is the visible page: dvh follows Safari's toolbars (100% does not), and the
+         insets keep the game out from under the notch and the home indicator. The phone's
+         usable area can be very wide (toolbar on the side), so the width is capped. */
+      #game {
+        position: fixed;
+        top: env(safe-area-inset-top);
+        bottom: env(safe-area-inset-bottom);
+        left: max(env(safe-area-inset-left), calc((100vw - 100dvh * 2) / 2));
+        right: max(env(safe-area-inset-right), calc((100vw - 100dvh * 2) / 2));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #rotate {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        align-items: center;
+        justify-content: center;
+        background: #100030;
+        color: #f0ffff;
+        font: 16px monospace;
+        text-align: center;
+      }
+      /* the game is landscape only: on a phone held upright, ask to turn it */
+      @media (orientation: portrait) and (pointer: coarse) {
+        #rotate {
+          display: flex;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="game">
+      <div id="rotate">Tourne ton téléphone ↻</div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
