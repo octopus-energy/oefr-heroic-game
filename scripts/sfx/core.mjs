@@ -130,6 +130,13 @@ export function mix(dst, src, offset = 0, gain = 1) {
   return dst;
 }
 
+/** Soft saturation: `k` = 1 barely warms, 4 growls. Keeps the peak at 1. */
+export function drive(x, k) {
+  const norm = Math.tanh(k);
+  for (let i = 0; i < x.length; i++) x[i] = Math.tanh(x[i] * k) / norm;
+  return x;
+}
+
 export function scale(x, g) {
   for (let i = 0; i < x.length; i++) x[i] *= g;
   return x;
@@ -197,6 +204,18 @@ export function loopify(x, extra) {
     const k = i / f;
     out[i] = x[i] * Math.sin((k * Math.PI) / 2) + x[n + i] * Math.cos((k * Math.PI) / 2);
   }
+  return out;
+}
+
+/**
+ * Seamless loop for music: everything rendered past `sec` (release and reverb
+ * tails of the last bars) is added back onto the start, where it would ring
+ * on the next pass. Exact for a piece that repeats, unlike a crossfade.
+ */
+export function fold(x, sec) {
+  const n = len(sec);
+  const out = x.slice(0, n);
+  for (let i = n; i < x.length; i++) out[i % n] += x[i];
   return out;
 }
 

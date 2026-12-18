@@ -39,10 +39,14 @@ import {
   AMBIENCE,
   COMPANION_VOICE,
   familySfx,
+  loadTerritoryMusic,
   PICKUP_SFX,
   playSfx,
   startAmbience,
+  startMusic,
   stopAmbience,
+  stopMusic,
+  territoryMusic,
   toggleMute,
   TOOL_SFX,
   type SfxKey,
@@ -249,6 +253,7 @@ export class GameScene extends Phaser.Scene {
 
     this.createInput();
     startAmbience(this, AMBIENCE[this.tid]);
+    this.bindMusic();
     this.bus.on(FAILLE_EVENTS.TOOL, (id: ToolId, point: Phaser.Math.Vector2) => {
       this.sfx(TOOL_SFX[id]);
       // the net lands a moment after the throw
@@ -256,6 +261,7 @@ export class GameScene extends Phaser.Scene {
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       stopAmbience(this);
+      stopMusic(this);
       this.scene.stop("Hud");
       this.glows.clear();
       this.bus.removeAllListeners();
@@ -620,6 +626,34 @@ export class GameScene extends Phaser.Scene {
     this.gameOverGrade = cam.filters.external.addColorMatrix();
     this.gameOverGrade.colorMatrix.saturate(-0.65).brightness(0.8, true);
     this.gameOverGrade.setActive(false);
+  }
+
+  /**
+   * The territory's music, one intensity tier per stretch of waves: it starts on
+   * the tier of the coming wave once its files are loaded, and steps up as each
+   * wave begins. It fades out on a defeat, and on the liberation so the fanfare
+   * rings alone.
+   */
+  private bindMusic(): void {
+    let wave = this.wave + 1;
+    let ended = false;
+    const play = () => {
+      if (ended) return;
+      const key = territoryMusic(this.tid, wave);
+      if (key) startMusic(this, key);
+      else stopMusic(this);
+    };
+    const end = (ms: number) => () => {
+      ended = true;
+      stopMusic(this, ms);
+    };
+    this.bus.on(FAILLE_EVENTS.WAVE, (w: number) => {
+      wave = w;
+      play();
+    });
+    this.bus.on(FAILLE_EVENTS.DEFEAT, end(2000));
+    this.bus.on(FAILLE_EVENTS.LIBERATED, end(1500));
+    loadTerritoryMusic(this, this.tid, play);
   }
 
   private createInput(): void {

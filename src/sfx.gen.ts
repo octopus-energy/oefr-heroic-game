@@ -64,6 +64,19 @@ export const SFX = {
   "charbon-cough": [1, false],
   "huile-clank": [1, false],
   "huile-steam": [1, false],
+  "music-sanctuaire": [1, true],
+  "music-goudron-1": [1, true],
+  "music-goudron-2": [1, true],
+  "music-goudron-3": [1, true],
+  "music-brumes-1": [1, true],
+  "music-brumes-2": [1, true],
+  "music-brumes-3": [1, true],
+  "music-cendres-1": [1, true],
+  "music-cendres-2": [1, true],
+  "music-cendres-3": [1, true],
+  "music-rouille-1": [1, true],
+  "music-rouille-2": [1, true],
+  "music-rouille-3": [1, true],
 } as const;
 
 export type SfxKey = keyof typeof SFX;
