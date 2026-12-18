@@ -54,7 +54,7 @@ const FR = {
   // Sanctuary
   sanctuaryTitle: "Le Sanctuaire",
   sanctuaryHint:
-    "WASD/ZQSD : bouger · Brèche : entrer dans un territoire · T : Arbre-Mère · TAB : carte",
+    "WASD/ZQSD : bouger · Brèche : entrer dans un territoire · T : Arbre-Mère · M : son · TAB : carte",
   sealed: "Scellée",
   sealedAfter: "Scellée : libère d'abord {name}",
   // Map
@@ -72,6 +72,8 @@ const FR = {
   exitFullscreen: "Quitter",
   paused: "Pause",
   resume: "Reprendre",
+  musicVolume: "Musique",
+  sfxVolume: "Effets",
   // HUD
   hudLine: "{territory} · Vague {wave}/{waves}   Sève {seve}   Éclats {eclat}",
   hudOrder: "Consigne : {order}",
@@ -114,7 +116,8 @@ export type TextKey = keyof typeof FR;
 const EN: Record<TextKey, string> = {
   langToggle: "L: Language EN",
   sanctuaryTitle: "The Sanctuaire",
-  sanctuaryHint: "WASD/ZQSD: move · Brèche: enter a territory · T: Mother Tree · TAB: map",
+  sanctuaryHint:
+    "WASD/ZQSD: move · Brèche: enter a territory · T: Mother Tree · M: sound · TAB: map",
   sealed: "Sealed",
   sealedAfter: "Sealed: free {name} first",
   mapTitle: "La Faille Noire",
@@ -130,6 +133,8 @@ const EN: Record<TextKey, string> = {
   exitFullscreen: "Exit",
   paused: "Paused",
   resume: "Resume",
+  musicVolume: "Music",
+  sfxVolume: "Effects",
   hudLine: "{territory} · Wave {wave}/{waves}   Sève {seve}   Éclats {eclat}",
   hudOrder: "Order: {order}",
   hudClick: "LMB",

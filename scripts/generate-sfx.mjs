@@ -9,7 +9,8 @@
 //
 // Levels: each sound is scaled to its `level`, the loudest 50 ms RMS in dBFS,
 // without letting its peak pass -1 dBFS. One-shots sit around -16, frequent
-// ones (shots, steps) lower, ambience loops at -27.
+// ones (shots, steps) lower, ambience loops at -27. Music sits at -20 here, its
+// loudest note, and is turned down at playback (CHANNELS in src/sfx.ts).
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -17,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { SOUNDS as ARMS } from "./sfx/arms.mjs";
 import { edges, rng, SR } from "./sfx/core.mjs";
 import { SOUNDS as GAME } from "./sfx/game.mjs";
+import { SOUNDS as MUSIC } from "./sfx/music.mjs";
 import { SOUNDS as PLAYER } from "./sfx/player.mjs";
 import { SOUNDS as TERRITORIES } from "./sfx/territories.mjs";
 
@@ -25,7 +27,7 @@ const OUT = join(ROOT, "public/assets/sfx");
 const TABLE_TS = join(ROOT, "src/sfx.gen.ts");
 const PEAK = 10 ** (-1 / 20);
 
-const SOUNDS = [...PLAYER, ...GAME, ...ARMS, ...TERRITORIES];
+const SOUNDS = [...PLAYER, ...GAME, ...ARMS, ...TERRITORIES, ...MUSIC];
 
 const db = (x) => (x > 0 ? 20 * Math.log10(x) : -Infinity);
 

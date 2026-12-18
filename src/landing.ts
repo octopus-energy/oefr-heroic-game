@@ -2,6 +2,7 @@ import { tr } from "./i18n";
 import "./landing-i18n";
 import { startPageViews } from "./analytics/sink";
 import { PLAY_MESSAGE } from "./play-layer";
+import { loadSoundPrefs, saveSoundPrefs } from "./sound-prefs";
 
 startPageViews();
 
@@ -91,7 +92,30 @@ function openGame(href: string): void {
   quit.textContent = tr("exitFullscreen");
   const buttons = document.createElement("div");
   buttons.append(play, again, quit);
-  pause.append(title, buttons);
+  // the game, in the iframe, follows these through the `storage` event
+  const prefs = loadSoundPrefs();
+  const sliders = document.createElement("div");
+  sliders.className = "play-stage__sound";
+  for (const [key, label] of [
+    ["music", tr("musicVolume")],
+    ["sfx", tr("sfxVolume")],
+  ] as const) {
+    const row = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "range";
+    input.min = "0";
+    input.max = "100";
+    input.value = String(Math.round(prefs[key] * 100));
+    input.addEventListener("input", () => {
+      // read again so the other settings, changed in the game meanwhile, are kept
+      const now = loadSoundPrefs();
+      now[key] = Number(input.value) / 100;
+      saveSoundPrefs(now);
+    });
+    row.append(label, input);
+    sliders.append(row);
+  }
+  pause.append(title, buttons, sliders);
   if (!touch) stage.append(pause);
 
   document.body.append(stage);

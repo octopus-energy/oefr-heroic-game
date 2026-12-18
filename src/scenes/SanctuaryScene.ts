@@ -5,7 +5,7 @@ import { addSky, addWater } from "../fx/shaders";
 import { Shadows } from "../fx/shadows";
 import { createMoveKeys, facing, readMove, type Dir, type MoveKeys } from "../input";
 import { isUnlocked, loadSave, urlFlags, type Save } from "../progress";
-import { playSfx } from "../sfx";
+import { playSfx, startMusic, stopMusic, toggleMute } from "../sfx";
 import {
   BIG,
   FURN,
@@ -327,7 +327,12 @@ export class SanctuaryScene extends Phaser.Scene {
     kb.on(Phaser.Input.Keyboard.Events.KEY_DOWN + "T", () =>
       this.tree.setFrame(String(this.tree.frame.name) === "0" ? 1 : 0),
     );
+    kb.on(Phaser.Input.Keyboard.Events.KEY_DOWN + "M", () => toggleMute(this));
     kb.addCapture("TAB");
+
+    // kept playing across a restart; fades out as Constantine leaves the village
+    startMusic(this, "music-sanctuaire");
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => stopMusic(this));
 
     this.touch = this.scene.get("Touch") as TouchScene;
     this.scene.bringToTop("Touch");
