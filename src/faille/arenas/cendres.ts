@@ -7,7 +7,7 @@ import {
   type Arena,
   type Faille,
   type GroundZone,
-  type TerritoryDef,
+  type ArenaTerritoryDef,
   type Trap,
 } from "../types";
 import { standardWave } from "../waves";
@@ -818,7 +818,8 @@ function createMineTrap(f: Faille): Trap {
   };
 }
 
-export const CENDRES: TerritoryDef = {
+export const CENDRES: ArenaTerritoryDef = {
+  kind: "arena",
   ambient: 0x5e443c,
   camera: { bloom: 0.55, vignette: 0.5 },
   anims: [

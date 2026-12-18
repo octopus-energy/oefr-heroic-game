@@ -89,6 +89,7 @@ const FR = {
   // waves
   resumeAt: "{name}\nReprise à la vague {wave}",
   wave: "Vague {wave}",
+  waveOf: "Vague {wave}/{waves}",
   lastWave: "Vague de libération !",
   waveCleared: "Vague {wave} purifiée !",
   palier: "Palier ! Vague {wave} purifiée.",
@@ -151,6 +152,7 @@ const EN: Record<TextKey, string> = {
   orderAttack: "Attack",
   resumeAt: "{name}\nResuming at wave {wave}",
   wave: "Wave {wave}",
+  waveOf: "Wave {wave}/{waves}",
   lastWave: "Liberation wave!",
   waveCleared: "Wave {wave} purified!",
   palier: "Milestone! Wave {wave} purified.",

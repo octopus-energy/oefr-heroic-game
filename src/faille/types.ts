@@ -227,7 +227,9 @@ export type AnimDef = [
   repeat: number,
 ];
 
-export interface TerritoryDef {
+export interface ArenaTerritoryDef {
+  /** One room and its waves (the 3-wave flow, WaveRun). */
+  kind: "arena";
   /** Ambient light colour of the room. */
   ambient: number;
   /** Camera colour grade, as in addCameraFx. */

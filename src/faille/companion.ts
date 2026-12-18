@@ -43,7 +43,7 @@ export class Companion extends Phaser.Physics.Arcade.Sprite {
   nextAttack = 0;
   nextSpecial = 0;
   hurtUntil = 0;
-  /** Sheltering at the edge of the arena until this wave starts. */
+  /** Sheltering at the edge of the room until this wave starts. */
   outUntilWave = 0;
   target: Enemy | null = null;
   /** Its place in the escort around Constantine. */
@@ -93,10 +93,15 @@ export class Companion extends Phaser.Physics.Arcade.Sprite {
     this.outUntilWave = f.wave + 2;
     this.target = null;
     this.setVelocity(0, 0).setAlpha(0.45);
+    this.takeShelter(f);
+    f.banner(`${this.def.name} se met à l'abri !`, 1400);
+  }
+
+  /** Off to the nearest bottom corner of the current floor, read now (the room may have changed). */
+  private takeShelter(f: Faille): void {
     const b = f.arena.floor;
     const x = this.x < b.centerX ? b.left + 10 : b.right - 10;
     this.scene.tweens.add({ targets: this, x, y: b.bottom - 12, duration: 900 });
-    f.banner(`${this.def.name} se met à l'abri !`, 1400);
   }
 
   heal(pips: number): void {
@@ -117,7 +122,12 @@ export class Companion extends Phaser.Physics.Arcade.Sprite {
   tick(f: Faille, time: number, delta: number): void {
     this.setDepth(this.y + this.height / 2);
     this.light?.setPosition(this.x, this.y);
-    if (this.out) return;
+    if (this.out) {
+      // the player moved on to another room: follow and shelter at its edge
+      if (!f.arena.floor.contains(this.x, this.y) && !this.scene.tweens.isTweening(this))
+        this.takeShelter(f);
+      return;
+    }
     const anchor =
       f.order === "protege"
         ? f.objective().add({ x: 0, y: 10 })

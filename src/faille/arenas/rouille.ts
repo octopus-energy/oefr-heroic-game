@@ -2,7 +2,7 @@ import Phaser from "phaser";
 import { isWebGL, lit } from "../../fx/render";
 import { TILE_SIZE as T } from "../../sprites";
 import { oilGeyser, RFX, updateOil } from "../enemies/huile";
-import type { Arena, Faille, TerritoryDef, Trap } from "../types";
+import type { Arena, Faille, ArenaTerritoryDef, Trap } from "../types";
 import { standardWave } from "../waves";
 import { buildRoom } from "./room";
 
@@ -865,7 +865,8 @@ function createTrap(f: Faille): Trap {
   };
 }
 
-export const ROUILLE: TerritoryDef = {
+export const ROUILLE: ArenaTerritoryDef = {
+  kind: "arena",
   ambient: 0x5a5c80,
   camera: { bloom: 0.5, vignette: 0.45 },
   anims: [

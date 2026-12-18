@@ -3,7 +3,7 @@ import { isWebGL, lit } from "../../fx/render";
 import { addFog, addTarPool } from "../../fx/shaders";
 import { DECOR, FX, TILE_SIZE as T } from "../../sprites";
 import type { Companion } from "../companion";
-import type { Arena, Faille, GroundZone, TerritoryDef, Trap } from "../types";
+import type { Arena, Faille, GroundZone, ArenaTerritoryDef, Trap } from "../types";
 import { standardWave } from "../waves";
 import { buildRoom } from "./room";
 
@@ -686,7 +686,8 @@ function createPuddleTrap(f: Faille): Trap {
   };
 }
 
-export const GOUDRON: TerritoryDef = {
+export const GOUDRON: ArenaTerritoryDef = {
+  kind: "arena",
   ambient: 0x666276,
   camera: { bloom: 0.45, vignette: 0.42 },
   anims: [

@@ -10,7 +10,7 @@ import {
   type AnimDef,
   type Arena,
   type Faille,
-  type TerritoryDef,
+  type ArenaTerritoryDef,
   type Trap,
 } from "../types";
 import { standardWave } from "../waves";
@@ -725,7 +725,8 @@ class GasTrap implements Trap {
   }
 }
 
-export const BRUMES: TerritoryDef = {
+export const BRUMES: ArenaTerritoryDef = {
+  kind: "arena",
   ambient: SKY.ambient,
   camera: { bloom: 0.3, vignette: 0.4 },
   anims: [...BRUMES_ANIMS, ...GAZ_ANIMS, ...METHIS_ANIMS, ...CLE_ANIMS, ...BOUCLIER_ANIMS],

@@ -15,11 +15,11 @@ import {
   type GroundZone,
   type ShotOpts,
   type TeamOrder,
-  type TerritoryDef,
+  type ArenaTerritoryDef,
   type Trap,
-  type WaveSpec,
 } from "../faille/types";
-import { trapLevel } from "../faille/waves";
+import type { RunFlow, RunHost } from "../faille/run/types";
+import { WaveRun } from "../faille/run/wave-run";
 import { tr, type TextKey } from "../i18n";
 import { addCameraFx, isWebGL, lit } from "../fx/render";
 import type { GradeFilter } from "../fx/shaders";
@@ -54,7 +54,6 @@ import {
 } from "../sfx";
 import { FX, type PickupKind } from "../sprites";
 import {
-  PALIER_EVERY,
   TERRITORIES,
   TERRITORY_ORDER,
   WAVES_PER_TERRITORY,
@@ -87,8 +86,6 @@ const SEED_MAX = 20;
 const SEED_LOW = 6;
 const PLAYER_MAX = 6;
 const PLAYER_SPEED = 110;
-/** Scenario: the pause between two waves lasts only 2 seconds. */
-const WAVE_PAUSE = 2000;
 // The aim stick only gives a direction: aim this far out, so the camera leans as with a mouse
 const TOUCH_AIM_REACH = 160;
 const MAX_FLOWERS = 70;
@@ -113,7 +110,7 @@ const TOOL_KEYS = ["ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX"];
 export class GameScene extends Phaser.Scene {
   private tid: TerritoryId = "goudron";
   private meta!: TerritoryMeta;
-  private tdef!: TerritoryDef;
+  private tdef!: ArenaTerritoryDef;
   private save!: Save;
   private flags!: UrlFlags;
   /** Read by the analytics observer (src/analytics/observer.ts). */
@@ -175,14 +172,10 @@ export class GameScene extends Phaser.Scene {
   private statuses = new Map<string, string>();
 
   // Run state
-  private wave = 0;
-  private spec: WaveSpec | null = null;
-  private spawnQueue: EnemyKind[] = [];
+  /** The 3 waves of the arena: when monsters come and when the run ends. */
+  private run!: RunFlow;
   /** Monsters still rising out of their fissure: the wave isn't over yet. */
   private rising = 0;
-  private nextSpawn = 0;
-  private betweenWaves = false;
-  private choosing = false;
   private over = false;
   /** The run is already on its way out (freed, or going home from a palier). */
   private ending = false;
@@ -205,11 +198,12 @@ export class GameScene extends Phaser.Scene {
     this.flags = urlFlags();
     this.tid = this.pickTerritory(data);
     this.meta = TERRITORIES[this.tid];
-    this.tdef = TERRITORY_DEFS[this.tid];
+    const def = TERRITORY_DEFS[this.tid];
+    if (def.kind !== "arena")
+      throw new Error(`Territory ${this.tid}: level runs are not implemented yet`);
+    this.tdef = def;
     const firstWave = data.wave ?? this.flags.wave ?? (this.save.palier[this.tid] ?? 0) + 1;
-    this.wave = Phaser.Math.Clamp(firstWave, 1, WAVES_PER_TERRITORY) - 1;
-    // resuming at a palier: the empty arena is not a cleared wave
-    this.betweenWaves = true;
+    this.run = new WaveRun(this.createRunHost(), def, { firstWave });
 
     this.webgl = isWebGL(this);
     if (this.webgl) this.lights.enable().setAmbientColor(this.tdef.ambient);
@@ -276,7 +270,7 @@ export class GameScene extends Phaser.Scene {
         : `${this.meta.name}\n« ${this.meta.intro} »`,
       2400,
     );
-    this.time.delayedCall(firstWave > 1 ? 1600 : 2600, () => this.startWave());
+    this.time.delayedCall(firstWave > 1 ? 1600 : 2600, () => this.run.start());
   }
 
   private pickTerritory(data: GameData): TerritoryId {
@@ -309,12 +303,6 @@ export class GameScene extends Phaser.Scene {
     this.nextStep = 0;
     this.hp = PLAYER_MAX;
     this.seedHp = SEED_MAX;
-    this.wave = 0;
-    this.spec = null;
-    this.spawnQueue = [];
-    this.nextSpawn = 0;
-    this.betweenWaves = false;
-    this.choosing = false;
     this.over = false;
     this.ending = false;
     this.overAt = 0;
@@ -362,10 +350,10 @@ export class GameScene extends Phaser.Scene {
         return g().webgl;
       },
       get wave() {
-        return g().wave;
+        return g().run.encounter;
       },
       get trapLevel() {
-        return trapLevel(g().wave);
+        return g().run.trapLevel;
       },
       get reduceEffects() {
         return g().flags.reduce;
@@ -395,8 +383,11 @@ export class GameScene extends Phaser.Scene {
       },
       addDefence: (d) => void this.defences.push(d),
       addEnemy: (kind, x, y, opts) => this.addEnemy(kind, x, y, opts?.elite ?? false, opts?.rise),
-      spawnEnemy: (kind) => this.spawn(kind),
-      spawnPoint: () => this.spawnPoint(),
+      spawnEnemy: (kind) => {
+        const elite = Math.random() < (this.run.spec?.elite ?? 0) && !ENEMIES[kind].rank;
+        this.spawn(kind, this.run.area, elite);
+      },
+      spawnPoint: () => this.spawnPoint(this.run.area),
       hitEnemy: (e, dmg, dir) => this.hitEnemy(e, dmg, dir),
       hurtPlayer: (dmg, from) => this.hurtPlayer(dmg, from),
       healPlayer: (n) => {
@@ -644,7 +635,7 @@ export class GameScene extends Phaser.Scene {
    * rings alone.
    */
   private bindMusic(): void {
-    let wave = this.wave + 1;
+    let wave = this.run.encounter + 1;
     let ended = false;
     const play = () => {
       if (ended) return;
@@ -674,9 +665,9 @@ export class GameScene extends Phaser.Scene {
     kb.on(E.KEY_DOWN + "SPACE", () => this.unleashAssault());
     kb.on(E.KEY_DOWN + "C", () => this.cycleOrder());
     kb.on(E.KEY_DOWN + "M", () => toggleMute(this));
-    kb.on(E.KEY_DOWN + "ENTER", () => this.choosing && this.choosePalier(true));
-    kb.on(E.KEY_DOWN + "ESC", () => this.choosing && this.choosePalier(false));
-    if (this.flags.admin) kb.on(E.KEY_DOWN + "N", () => this.skipWave());
+    kb.on(E.KEY_DOWN + "ENTER", () => this.run.choosing && this.run.choose(true));
+    kb.on(E.KEY_DOWN + "ESC", () => this.run.choosing && this.run.choose(false));
+    if (this.flags.admin) kb.on(E.KEY_DOWN + "N", () => this.run.skip());
     TOOL_KEYS.forEach((name, i) => kb.on(E.KEY_DOWN + name, () => this.useTool(TOOL_ORDER[i]!)));
     kb.addCapture(["TAB", "SPACE"]);
     this.input.mouse?.disableContextMenu();
@@ -802,69 +793,39 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------------------
-  // Waves
+  // The run: what the flow (WaveRun) asks of the scene
   // ---------------------------------------------------------------------------
 
-  private startWave(): void {
-    if (this.over) return;
-    this.wave++;
-    this.betweenWaves = false;
-    this.spec = this.tdef.waves(this.wave);
-    this.spawnQueue = [...this.spec.spawns];
-    this.nextSpawn = this.time.now + 300;
-    for (const c of this.faille.companions()) c.wave(this.faille);
-    const boss = this.spawnQueue.map((k) => ENEMIES[k]).find((d) => d.rank);
-    const line =
-      this.wave === WAVES_PER_TERRITORY
-        ? tr("lastWave")
-        : boss
-          ? `${boss.name} !`
-          : (this.spec.banner ?? "");
-    this.hud.showBanner(`${tr("wave", { wave: this.wave })}${line ? `\n${line}` : ""}`);
-    this.sfx("wave-start");
-    this.bus.emit(FAILLE_EVENTS.WAVE, this.wave);
+  private createRunHost(): RunHost {
+    const g = () => this;
+    return {
+      get faille() {
+        return g().faille;
+      },
+      get save() {
+        return g().save;
+      },
+      get tid() {
+        return g().tid;
+      },
+      get over() {
+        return g().over;
+      },
+      spawn: (kind, area, elite) => this.spawn(kind, area, elite),
+      rising: () => this.rising,
+      showChoice: (title, options, pick) => this.hud.showChoice(title, options, pick),
+      hideChoice: () => this.hud.hideChoice(),
+      goHome: (share) => this.goHome(share),
+      liberate: () => this.liberate(),
+      sfx: (key, opts) => this.sfx(key, opts),
+    };
   }
 
-  private skipWave(): void {
-    if (this.over || this.choosing) return;
-    this.spawnQueue = [];
-    for (const e of this.faille.enemies()) e.destroy();
-  }
-
-  private waveCleared(): void {
-    this.betweenWaves = true;
-    this.bus.emit(FAILLE_EVENTS.CLEARED, this.wave);
-    if (this.wave >= WAVES_PER_TERRITORY) return this.liberate();
-    if (this.wave % PALIER_EVERY === 0) {
-      this.save.palier[this.tid] = Math.max(this.save.palier[this.tid] ?? 0, this.wave);
-      writeSave(this.save);
-      this.choosing = true;
-      this.sfx("palier");
-      this.hud.showChoice(
-        tr("palier", { wave: this.wave }),
-        [tr("palierGoOn"), tr("palierGoHome")],
-        (i) => this.choosePalier(i === 0),
-      );
-      return;
-    }
-    this.hud.showBanner(tr("waveCleared", { wave: this.wave }), 1500);
-    this.sfx("wave-cleared");
-    this.time.delayedCall(WAVE_PAUSE, () => this.startWave());
-  }
-
-  private choosePalier(goOn: boolean): void {
-    if (!this.choosing) return;
-    this.choosing = false;
-    this.hud.hideChoice();
-    this.sfx(goOn ? "ui-confirm" : "ui-click");
-    if (goOn) {
-      this.time.delayedCall(600, () => this.startWave());
-      return;
-    }
-    // safe at a palier: the whole loot comes home
+  /** Safe at a palier: bank `share` of the loot and fade to the Sanctuary. */
+  private goHome(share: number): void {
     this.ending = true;
     this.bus.emit(FAILLE_EVENTS.LEFT, true);
-    this.bank(1);
+    this.bank(share);
     this.cameras.main.fadeOut(500, 16, 0, 48);
     this.time.delayedCall(520, () => this.scene.start("Sanctuary", { from: this.tid }));
   }
@@ -899,8 +860,9 @@ export class GameScene extends Phaser.Scene {
   leave(): void {
     if (!this.over) {
       // TAB during the liberation banner or the palier fade is not running away
-      if (!this.ending) this.bus.emit(FAILLE_EVENTS.LEFT, this.choosing);
-      this.bank(this.choosing ? 1 : 0.5);
+      const choosing = this.run.choosing;
+      if (!this.ending) this.bus.emit(FAILLE_EVENTS.LEFT, choosing);
+      this.bank(choosing ? 1 : 0.5);
     }
     this.scene.start("Sanctuary", { from: this.tid });
   }
@@ -912,9 +874,8 @@ export class GameScene extends Phaser.Scene {
     writeSave(this.save);
   }
 
-  /** Open floor near the arena edges, away from Constantine. */
-  private spawnPoint(): Phaser.Math.Vector2 {
-    const f = this.arena.floor;
+  /** Open floor near the edges of `f`, away from Constantine. */
+  private spawnPoint(f: Phaser.Geom.Rectangle): Phaser.Math.Vector2 {
     const p = new Phaser.Math.Vector2();
     for (let i = 0; i < 40; i++) {
       const side = Phaser.Math.Between(0, 3);
@@ -936,9 +897,9 @@ export class GameScene extends Phaser.Scene {
     return p.set(f.centerX, f.top + 24);
   }
 
-  /** A fissure bubbles up first, then the enemy rises out of it. */
-  private spawn(kind: EnemyKind): void {
-    const at = this.spawnPoint();
+  /** A fissure bubbles up first, then the enemy rises out of it, inside `area`. */
+  private spawn(kind: EnemyKind, area: Phaser.Geom.Rectangle, elite: boolean): void {
+    const at = this.spawnPoint(area);
     const def = ENEMIES[kind];
     const big = Boolean(def.rank);
     const feet = at.y + def.shadow[1];
@@ -949,7 +910,6 @@ export class GameScene extends Phaser.Scene {
     this.fx.drops.explode(6, at.x, feet);
     this.sfx(big ? "boss-arrival" : "spawn-fissure", { at });
     if (big) this.telegraph({ x: at.x, y: feet, r: 30 }, 1000, 0xf050f8);
-    const elite = Math.random() < (this.spec?.elite ?? 0) && !big;
     this.rising++;
     this.time.delayedCall(big ? 1000 : 550, () => {
       this.rising--;
@@ -970,7 +930,7 @@ export class GameScene extends Phaser.Scene {
 
   private addEnemy(kind: EnemyKind, x: number, y: number, elite: boolean, rise = false): Enemy {
     const def = ENEMIES[kind];
-    const reinforced = this.spec?.reinforced ?? false;
+    const reinforced = this.run.spec?.reinforced ?? false;
     const t = TERRITORY_ORDER.indexOf(this.tid);
     const hpScale =
       (1 + TERRITORY_HP * t) *
@@ -1042,31 +1002,11 @@ export class GameScene extends Phaser.Scene {
     this.updateEnemies(time, delta);
     for (const c of this.faille.companions()) c.tick(this.faille, time, delta);
     for (const id of this.tools) TOOLS[id].update?.(this.faille, time, delta);
-    this.trap?.update(time, delta);
+    if (this.run.trapActive) this.trap?.update(time, delta);
     this.updateShots(time);
     this.updatePickups();
     this.drawBars();
-
-    if (this.spawnQueue.length && time > this.nextSpawn) {
-      this.spawn(this.spawnQueue.shift()!);
-      this.nextSpawn = time + Math.max(450, 1300 - this.wave * 35);
-    }
-    if (
-      !this.betweenWaves &&
-      this.wave > 0 &&
-      !this.spawnQueue.length &&
-      !this.rising &&
-      this.faille.enemies().every((e) => e.def.hazard)
-    ) {
-      for (const e of this.faille.enemies()) this.dismissHazard(e);
-      this.waveCleared();
-    }
-  }
-
-  /** The wave is won: an arena hazard vanishes in a puff, leaving nothing behind. */
-  private dismissHazard(e: Enemy): void {
-    this.fx.puffs.explode(12, e.x, e.y + 10);
-    e.destroy();
+    this.run.update(time, delta);
   }
 
   private hudState(): HudState {
@@ -1074,7 +1014,7 @@ export class GameScene extends Phaser.Scene {
     const boss = this.faille.enemies().find((e) => e.def.rank && !e.def.hazard);
     return {
       territory: this.meta.name,
-      wave: this.wave,
+      wave: this.run.encounter,
       waves: WAVES_PER_TERRITORY,
       hp: this.hp,
       hpMax: PLAYER_MAX,
@@ -1172,7 +1112,7 @@ export class GameScene extends Phaser.Scene {
       this.cameras.main.getWorldPoint(pointer.x, pointer.y, this.aimWorld);
       aim = new Phaser.Math.Vector2(this.aimWorld.x - p.x, this.aimWorld.y - (p.y + 2));
       trigger =
-        pointer.leftButtonDown() && !this.choosing && !this.hud.onButton(pointer.x, pointer.y);
+        pointer.leftButtonDown() && !this.run.choosing && !this.hud.onButton(pointer.x, pointer.y);
     }
     if (aim.lengthSq() > 4) this.aimDir.copy(aim).normalize();
     if (trigger && time > this.nextShot && aim.lengthSq() > 4) this.fire(this.aimDir, time);
@@ -1469,7 +1409,7 @@ export class GameScene extends Phaser.Scene {
     if (id === "page") this.toolPage++;
     else if (id === "order") this.cycleOrder();
     else if (id === "assault") this.unleashAssault();
-    else if (this.choosing) this.choosePalier(true);
+    else if (this.run.choosing) this.run.choose(true);
     else this.useTool(id as ToolId);
   }
 
