@@ -31,6 +31,11 @@ export interface EnemyDef {
   eclat?: number;
   /** Bosses get a bar on the HUD; champions become companions. */
   rank?: "mini" | "champion";
+  /**
+   * A danger of the arena rather than a foe to beat: it can't be hurt, gets no
+   * boss bar, doesn't hold the wave and leaves once the other monsters are purified.
+   */
+  hazard?: boolean;
   /** Damage to Constantine on contact (default 1, 0 = harmless). */
   contact?: number;
   /** Damage to the Graine-Lumière each second of contact (default 1). */
