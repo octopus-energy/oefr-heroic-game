@@ -10,13 +10,16 @@ import { RUN } from "../level/tuning";
 import type { Level, LevelRoom, LevelTerritoryDef } from "../level/types";
 import { FAILLE_EVENTS, type WaveSpec } from "../types";
 import { rollElite } from "./elite";
+import { Captive } from "./prison";
 import type { RunFlow, RunHost } from "./types";
 
 // A level of rooms and corridors, Enter-the-Gungeon style. Walking into a
 // fight room for the first time closes its root gates after a short beat and
 // raises its monsters; clearing it opens them again. The Élite is the
-// checkpoint: beaten, it saves the palier and offers to go home.
-// Prison and Cœur start nothing yet (Tasks 7 and 8): they are walked through.
+// checkpoint: beaten, it saves the palier and offers to go home. The Prison
+// is a fight against the guards of the territory's captive companion, who
+// must be freed before the prison drains them. The Cœur starts nothing yet
+// (Task 8): it is walked through.
 
 /** The first monster of a fight rises this long after the doors close. */
 const FIRST_SPAWN = 300;
@@ -28,6 +31,7 @@ const CAMERA_LOCK_MS = 450;
 const TEAM_INSIDE = 18;
 /** Spacing between companions brought in at the same door, px. */
 const TEAM_SPREAD = 14;
+/** How long the "room purified" banner stays, ms. */
 const CLEARED_BANNER_MS = 1500;
 
 const ROOM_NAME: Record<RoomRole, TextKey> = {
@@ -39,8 +43,8 @@ const ROOM_NAME: Record<RoomRole, TextKey> = {
   coeur: "roomCoeur",
 };
 
-/** Rooms whose doors close on a fight. Prison and Cœur join in Tasks 7 and 8. */
-const FIGHTS = new Set<RoomRole>(["combat", "elite"]);
+/** Rooms whose doors close on a fight. The Cœur joins in Task 8. */
+const FIGHTS = new Set<RoomRole>(["combat", "prison", "elite"]);
 
 /** Rare drops the Trésor may give, one of them per `RUN.treasure.rare`. */
 const RARE: PickupKind[] = ["rosee", "rayon", "brise"];
@@ -55,6 +59,10 @@ export class RoomRun implements RunFlow {
   private readonly level: Level;
   private readonly def: LevelTerritoryDef;
   private readonly rng: Phaser.Math.RandomDataGenerator;
+  /** The Trésor's own draws, so encounters don't depend on visiting it first. */
+  private readonly treasureRng: Phaser.Math.RandomDataGenerator;
+  /** The Prison's captive, when the level has a Prison (set at start, once the scene is up). */
+  private prisoner: Captive | null = null;
   private readonly eliteDepth: number;
   private fights = 0;
   private started = false;
@@ -75,6 +83,7 @@ export class RoomRun implements RunFlow {
     this.level = opts.level;
     this.def = opts.def;
     this.rng = new Phaser.Math.RandomDataGenerator([`${opts.seed}/encounters`]);
+    this.treasureRng = new Phaser.Math.RandomDataGenerator([`${opts.seed}/treasure`]);
     this.eliteDepth = opts.level.rooms.find((r) => r.role === "elite")?.depth ?? 1;
   }
 
@@ -107,6 +116,10 @@ export class RoomRun implements RunFlow {
     return this.picking;
   }
 
+  get captive(): Captive | null {
+    return this.prisoner?.held ? this.prisoner : null;
+  }
+
   /** In the Entrée: Mère Nature's intro, the rooms around it wake. */
   start(): void {
     const { host, level } = this;
@@ -116,6 +129,8 @@ export class RoomRun implements RunFlow {
     entree.visited = entree.cleared = true;
     level.wake(entree);
     const meta = host.faille.territory;
+    const prison = level.rooms.find((r) => r.role === "prison");
+    if (prison) this.prisoner = new Captive(host, prison, meta.companion, this.def.prison);
     host.faille.banner(`${meta.name}\n« ${meta.intro} »`, 2400);
   }
 
@@ -133,6 +148,7 @@ export class RoomRun implements RunFlow {
 
     const room = this.locked;
     if (!room) return;
+    if (room.role === "prison") this.prisoner?.update(time);
     if (this.queue.length && time > this.nextSpawn) {
       const kind = this.queue.shift()!;
       host.spawn(kind, room.area, rollElite(this.current, kind));
@@ -189,7 +205,7 @@ export class RoomRun implements RunFlow {
     this.locked = room;
     this.fights++;
     this.current = encounterFor(
-      room.role === "elite" ? "elite" : "combat",
+      room.role === "elite" ? "elite" : room.role === "prison" ? "prison" : "combat",
       room.depth,
       room.floor.w * room.floor.h,
       this.def.family,
@@ -279,7 +295,7 @@ export class RoomRun implements RunFlow {
     const drops: PickupKind[] = [
       ...Array.from({ length: seve }, (): PickupKind => "seve"),
       ...Array.from({ length: eclat }, (): PickupKind => "eclat"),
-      ...Array.from({ length: rare }, () => this.rng.pick(RARE)),
+      ...Array.from({ length: rare }, () => this.treasureRng.pick(RARE)),
     ];
     for (const kind of drops) host.drop(x, y, kind);
     f.healPlayer(heal);
@@ -305,6 +321,11 @@ export class RoomRun implements RunFlow {
     this.level.doors.open(room);
     this.releaseCamera();
     f.bus.emit(FAILLE_EVENTS.ROOM_CLEARED, { role: room.role, depth: room.depth });
+    if (room.role === "prison" && this.prisoner?.held) {
+      this.prisoner.free();
+      host.sfx("wave-cleared");
+      return;
+    }
     if (room.role !== "elite") {
       f.banner(tr("roomCleared"), CLEARED_BANNER_MS);
       host.sfx("wave-cleared");

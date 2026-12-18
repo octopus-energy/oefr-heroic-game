@@ -62,6 +62,7 @@ import {
   TERRITORIES,
   TERRITORY_ORDER,
   WAVES_PER_TERRITORY,
+  type CompanionId,
   type TerritoryId,
   type TerritoryMeta,
   type ToolId,
@@ -95,6 +96,8 @@ const PLAYER_SPEED = 110;
 const TOUCH_AIM_REACH = 160;
 const MAX_FLOWERS = 70;
 const MAX_HUSKS = 40;
+/** The Prison captive's life bar: amber, apart from the team's green. */
+const CAPTIVE_BAR = 0xffa040;
 /** Purifications that fill the Assaut d'équipe gauge. */
 const ASSAULT_MAX = 25;
 /** Monster HP grows with each territory (concepts doc: +35 % per territory). */
@@ -862,6 +865,8 @@ export class GameScene extends Phaser.Scene {
       goHome: (share) => this.goHome(share),
       liberate: () => this.liberate(),
       sfx: (key, opts) => this.sfx(key, opts),
+      holdCaptive: (id, x, y) => this.holdCaptive(id, x, y),
+      rescue: (id, x, y) => this.join(id, x, y),
     };
   }
 
@@ -1015,7 +1020,7 @@ export class GameScene extends Phaser.Scene {
     this.hud.showFiche(def.name, def.fiche, def.texture);
   }
 
-  private addCompanion(id: Companion["def"]["id"]): Companion {
+  private addCompanion(id: CompanionId): Companion {
     const def = COMPANIONS[id];
     const n = this.team.getLength();
     const c = new Companion(this, this.player.x + 20 - n * 12, this.player.y + 14, def, n);
@@ -1371,7 +1376,7 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** Life bars over the companions' heads, and over elites. */
+  /** Life bars over the companions' heads, over elites and over the Prison's captive. */
   private drawBars(): void {
     const g = this.bars.clear();
     const bar = (x: number, y: number, w: number, k: number, color: number) => {
@@ -1387,6 +1392,8 @@ export class GameScene extends Phaser.Scene {
     }
     for (const e of this.faille.enemies())
       if (e.elite) bar(e.x, e.y - e.displayHeight / 2 - 4, 16, e.hp / e.hpMax, 0xf050f8);
+    const cap = this.run.captive;
+    if (cap) bar(cap.barAt.x, cap.barAt.y, 22, cap.hp / cap.hpMax, CAPTIVE_BAR);
   }
 
   // ---------------------------------------------------------------------------
@@ -1552,22 +1559,42 @@ export class GameScene extends Phaser.Scene {
     if (Math.random() < 0.12)
       drops.push(Phaser.Utils.Array.GetRandom(["rosee", "rayon", "brise"] as PickupKind[]));
     for (const kind of drops) this.dropPickup(e.x, e.y + 6, kind);
-    if (def.rank === "champion") this.befriend(e);
+    // a level's companion is rescued from its Prison instead (RoomRun)
+    if (def.rank === "champion" && !this.level) this.befriend(e);
     e.destroy();
   }
 
-  /** The champion of wave 2, purified by Mère Nature, becomes a companion. */
+  /** WaveRun: the champion of wave 2, purified by Mère Nature, becomes a companion. */
   private befriend(e: Enemy): void {
     const id = this.meta.companion;
-    const name = COMPANIONS[id].name;
+    if (!this.faille.hasCompanion(id)) {
+      const name = COMPANIONS[id].name;
+      this.hud.showBanner(`Mère Nature purifie ${e.def.name}...\nIl devient ${name} !`, 3200);
+    }
+    this.join(id, e.x, e.y);
+  }
+
+  /** The Prison's captive, standing still in its cage until freed. */
+  private holdCaptive(id: CompanionId, x: number, y: number): Phaser.GameObjects.Sprite {
+    const def = COMPANIONS[id];
+    const s = lit(this.add.sprite(x, y, def.texture).play(def.idle));
+    s.setDepth(y + def.shadow[1]);
+    this.shadows.add(s, def.shadow[0], def.shadow[1]);
+    return s;
+  }
+
+  /** A companion joins the team for good at (x, y): saved, then it grows out of a burst of leaves. */
+  private join(id: CompanionId, x: number, y: number): void {
     if (!this.save.companions.includes(id)) {
       this.save.companions.push(id);
       writeSave(this.save);
     }
-    if (this.faille.hasCompanion(id)) return;
-    this.hud.showBanner(`Mère Nature purifie ${e.def.name}...\nIl devient ${name} !`, 3200);
+    if (this.faille.hasCompanion(id)) {
+      this.fx.leaves.explode(30, x, y);
+      return;
+    }
     const c = this.addCompanion(id);
-    c.setPosition(e.x, e.y).setScale(0.2).setAlpha(0);
+    c.setPosition(x, y).setScale(0.2).setAlpha(0);
     this.tweens.add({
       targets: c,
       scale: 1,
@@ -1579,8 +1606,8 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(500, () => {
       this.sfx("companion-join");
       this.sfx(COMPANION_VOICE[id], { at: c, delay: 900 });
-      this.fx.leaves.explode(30, e.x, e.y);
-      this.flash(e.x, e.y, 0xfff4b0, 220, 2.6, 1200);
+      this.fx.leaves.explode(30, x, y);
+      this.flash(x, y, 0xfff4b0, 220, 2.6, 1200);
     });
   }
 

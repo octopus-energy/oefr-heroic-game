@@ -4,7 +4,8 @@ import type { Companion, CompanionDef } from "../companion";
 import type { Enemy } from "../enemy";
 import type { Faille } from "../types";
 
-// Sol, le Chien Soleil: the Grand Gluant, purified. A short-haired golden dog
+// Sol, le Chien Soleil: held captive in the Marais' Prison, rescued by
+// clearing his guards before the tar drains him. A short-haired golden dog
 // with sunbeam ears; his tail glows when he is happy and he leaves a trail of
 // light when he runs. Attaquant: a very fast glowing bite, a dash at the
 // nearest enemy every 3 s, and the Éclat solaire, a cone of light that melts

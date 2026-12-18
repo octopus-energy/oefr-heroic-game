@@ -2,9 +2,10 @@ import type Phaser from "phaser";
 import type { Save } from "../../progress";
 import type { SfxKey, SfxOpts } from "../../sfx";
 import type { PickupKind } from "../../sprites";
-import type { TerritoryId } from "../../territories";
+import type { CompanionId, TerritoryId } from "../../territories";
 import type { EnemyKind } from "../enemies";
 import type { Faille, WaveSpec } from "../types";
+import type { Captive } from "./prison";
 
 // How a run unfolds inside the Game scene: the 3 waves of one arena (WaveRun),
 // or a level of rooms and corridors. The flow decides when monsters come and
@@ -29,6 +30,10 @@ export interface RunHost {
   /** The territory is freed: save, fanfare, back to the Sanctuary. */
   liberate(): void;
   sfx(key: SfxKey, opts?: SfxOpts): void;
+  /** A still sprite of the companion standing at (x, y), lit and shadowed: the Prison's captive. */
+  holdCaptive(id: CompanionId, x: number, y: number): Phaser.GameObjects.Sprite;
+  /** The captive joins at (x, y) with the join tweens and sounds, and is saved for good. */
+  rescue(id: CompanionId, x: number, y: number): void;
 }
 
 export interface RunFlow {
@@ -50,4 +55,6 @@ export interface RunFlow {
   /** ENTER / ESC on a choice. */
   choose(goOn: boolean): void;
   readonly choosing: boolean;
+  /** The Prison's captive while it is held, for its life bar. */
+  readonly captive?: Captive | null;
 }

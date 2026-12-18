@@ -96,6 +96,8 @@ export const FAILLE_EVENTS = {
   ROOM_CLEARED: "room-cleared",
   /** (safe: boolean) going back to the village mid-run: `safe` at a palier, otherwise running away. */
   LEFT: "left",
+  /** (companion: CompanionId, rescued: boolean) as a Prison room ends. */
+  PRISON: "prison",
 } as const;
 
 export type TeamOrder = "suis" | "protege" | "attaque";

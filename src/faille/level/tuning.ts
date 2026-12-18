@@ -23,5 +23,6 @@ export const RUN = {
   enterDelay: 700,
   /** The Trésor's gift: pickups dropped at its centre, and pips healed. */
   treasure: { seve: 10, eclat: 3, rare: 1, heal: 2 },
-  // captive: added by Task 7
+  /** The Prison's captive: life in pips, and one pip lost every `drainEvery` ms (48 s to save them). */
+  captive: { hp: 12, drainEvery: 4000 },
 } as const;
