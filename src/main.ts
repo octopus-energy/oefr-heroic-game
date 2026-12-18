@@ -62,16 +62,25 @@ startAnalytics(game);
 // scenes, not the game, keeps them drawn: leaving fullscreen resizes the canvas, which
 // clears it, and a paused game would never redraw it.
 let pausedByLayer: Phaser.Scene[] = [];
+const resumeGame = () => {
+  for (const scene of pausedByLayer) scene.scene.resume();
+  pausedByLayer = [];
+  game.sound.resumeAll();
+};
 window.addEventListener("message", (event: MessageEvent<unknown>) => {
   if (event.origin !== window.location.origin) return;
   if (event.data === PLAY_MESSAGE.pause && pausedByLayer.length === 0) {
     pausedByLayer = game.scene.getScenes(true);
     for (const scene of pausedByLayer) scene.scene.pause();
     game.sound.pauseAll();
+    // the pause panel offers to leave the arena only when there is one to leave
+    if (game.scene.isActive("Game"))
+      window.parent.postMessage(PLAY_MESSAGE.inArena, window.location.origin);
   } else if (event.data === PLAY_MESSAGE.resume) {
-    for (const scene of pausedByLayer) scene.scene.resume();
-    pausedByLayer = [];
-    game.sound.resumeAll();
+    resumeGame();
+  } else if (event.data === PLAY_MESSAGE.leaveArena) {
+    resumeGame();
+    (game.scene.getScene("Game") as GameScene).leave();
   }
 });
 // dev only: lets browser tests reach the game (sounds playing, scenes)

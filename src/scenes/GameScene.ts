@@ -886,8 +886,8 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** TAB mid-run: running away keeps half the loot (between waves at a palier, all of it). */
-  private leave(): void {
+  /** TAB mid-run, or Leave the arena in the pause panel: running away keeps half the loot (between waves at a palier, all of it). */
+  leave(): void {
     if (!this.over) {
       // TAB during the liberation banner or the palier fade is not running away
       if (!this.ending) this.bus.emit(FAILLE_EVENTS.LEFT, this.choosing);

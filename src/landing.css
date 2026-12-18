@@ -771,6 +771,8 @@ img.px,
 
 .play-stage__pause div {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 12px;
 }
 
