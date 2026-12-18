@@ -105,40 +105,6 @@ export function tile(name) {
         g.set(x, y, i % 3 === 2 ? P.sunDark : P.sun);
       }
       return g;
-    case "path":
-      g = new Img(32, 32).rect(0, 0, 32, 32, P.dirt);
-      for (let i = 0; i < 18; i++) g.set(r() * 32, r() * 32, r() < 0.5 ? P.dirtDark : P.dirtLight);
-      for (let i = 0; i < 4; i++) {
-        const x = r() * 28 + 2;
-        const y = r() * 28 + 2;
-        g.ellipse(x, y, 1.5, 1, P.dirtLight);
-        g.set(x, y + 1, P.dirtDark);
-      }
-      return g;
-    case "cobble":
-      // warm field stones of uneven size in staggered rows, sunk in packed earth.
-      // Stones crossing the left/right edge are drawn on both sides so it tiles.
-      g = new Img(32, 32).rect(0, 0, 32, 32, P.earth);
-      for (let i = 0; i < 30; i++) g.set(r() * 32, r() * 32, r() < 0.5 ? P.dirtDark : P.rockDark);
-      for (let row = 0; row < 4; row++) {
-        const cy = row * 8 + 4;
-        let x = row % 2 ? -3 : 1;
-        while (x < 32) {
-          const w = 6 + Math.floor(r() * 4);
-          const tone = r();
-          const base = tone < 0.3 ? P.rockLight : tone < 0.8 ? P.rock : hex("#9A8670");
-          for (const ox of [0, -32, 32]) {
-            const cx = x + w / 2 + ox;
-            const ry = 2.9 + r() * 0.4;
-            g.ellipse(cx, cy + 0.5, w / 2, ry, P.rockDark);
-            g.ellipse(cx, cy - 0.2, w / 2 - 0.6, ry - 0.6, base);
-            g.ellipse(cx - 1, cy - 1.4, w / 2 - 2, 1, P.rockLight);
-            g.set(cx - w / 2 + 1.5, cy - 1.8, hex("#D8CBB4"));
-          }
-          x += w + 1;
-        }
-      }
-      return g;
     case "floor-c":
       return floorTile(29);
     case "floor-big":
@@ -187,8 +153,6 @@ export const TILES = [
   "grass",
   "grass-b",
   "grass-flowers",
-  "path",
-  "cobble",
 ];
 
 function capStone(g, r, cx, cy, rx, ry) {

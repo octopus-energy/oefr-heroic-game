@@ -28,16 +28,25 @@ import { banner, dais, decor, lantern, lightSeed, prop } from "./sprites/props.m
 import {
   critter,
   fieldBed,
-  house,
-  motherTree,
-  oak,
   plant,
   pondRim,
   riftGate,
   riftSwirl,
   sunFlower,
-  windmill,
 } from "./sprites/scenery.mjs";
+import {
+  BIG_FURNITURE,
+  bigFurniture,
+  fence,
+  FURNITURE,
+  furniture,
+  groundFrames,
+  hen,
+  house,
+  motherTree,
+  tree,
+  windmill,
+} from "./sprites/village.mjs";
 import { tile, TILES, villageWallsSheet, wallsSheet } from "./sprites/tiles.mjs";
 import { arrosoirIcon, lanceIcon } from "./sprites/tools.mjs";
 import { SHEETS as BRUMES } from "./sprites/brumes.mjs";
@@ -53,7 +62,8 @@ const range = (n) => [...Array(n).keys()];
 const frames = (n, draw, cols = n) => sheet(range(n).map(draw), cols);
 
 // type folder -> sheet key -> { img, frame: [w, h], normal? }
-// `normal`: also write <key>_n.png ("sprite" dome or flat "tile") for Phaser lighting
+// `normal`: also write <key>_n.png ("sprite" dome, flat "tile", or a cut-out ground
+// "overlay") for Phaser lighting
 const SHEETS = {
   characters: {
     constantine: { img: constantineSheet(), frame: [32, 32], normal: "sprite" },
@@ -96,6 +106,8 @@ const SHEETS = {
     tiles: { img: sheet(TILES.map(tile), 8), frame: [32, 32], normal: "tile" },
     walls: { img: wallsSheet(), frame: [32, 32], normal: "sprite" },
     village: { img: villageWallsSheet(), frame: [32, 32], normal: "sprite" },
+    // paths, cobbles and tilled soil, autotiled over the grass
+    ground: { img: sheet(groundFrames(), 20), frame: [32, 32], normal: "overlay" },
   },
   props: {
     props: { img: frames(6, prop), frame: [32, 32], normal: "sprite" },
@@ -106,11 +118,19 @@ const SHEETS = {
     lantern: { img: lantern(), frame: [16, 48], normal: "sprite" },
   },
   scenery: {
-    "mother-tree": { img: frames(2, motherTree), frame: [96, 128], normal: "sprite" },
+    "mother-tree": { img: frames(2, motherTree), frame: [128, 176], normal: "sprite" },
     "sun-flower": { img: frames(2, sunFlower), frame: [32, 48], normal: "sprite" },
-    windmill: { img: frames(4, windmill), frame: [48, 64], normal: "sprite" },
-    house: { img: frames(2, house), frame: [96, 112], normal: "sprite" },
-    oak: { img: frames(2, oak), frame: [64, 80], normal: "sprite" },
+    windmill: { img: frames(4, windmill), frame: [96, 176], normal: "sprite" },
+    house: { img: frames(3, house), frame: [112, 128], normal: "sprite" },
+    tree: { img: frames(3, tree), frame: [80, 112], normal: "sprite" },
+    fence: { img: frames(16, fence, 8), frame: [32, 48], normal: "sprite" },
+    furniture: { img: sheet(FURNITURE.map(furniture), 8), frame: [32, 48], normal: "sprite" },
+    "furniture-big": {
+      img: sheet(BIG_FURNITURE.map(bigFurniture), 7),
+      frame: [64, 80],
+      normal: "sprite",
+    },
+    hen: { img: frames(4, hen), frame: [16, 16], normal: "sprite" },
     "pond-rim": { img: pondRim(), frame: [192, 128], normal: "sprite" },
     "field-bed": { img: fieldBed(), frame: [192, 128], normal: "sprite" },
     plants: { img: frames(14, plant, 8), frame: [16, 32], normal: "sprite" },

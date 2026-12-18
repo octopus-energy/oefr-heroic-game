@@ -174,6 +174,24 @@ export class Img {
     return this.ellipse(cx, cy, r, r, c, mode);
   }
 
+  // Fill a polygon given as [[x, y], ...] (even-odd rule, pixel centres)
+  poly(pts, c, mode) {
+    const ys = pts.map((p) => p[1]);
+    for (let y = Math.floor(Math.min(...ys)); y <= Math.ceil(Math.max(...ys)); y++) {
+      const py = y + 0.5;
+      const xs = [];
+      for (let i = 0; i < pts.length; i++) {
+        const [x0, y0] = pts[i];
+        const [x1, y1] = pts[(i + 1) % pts.length];
+        if (y0 <= py !== y1 <= py) xs.push(x0 + ((py - y0) / (y1 - y0)) * (x1 - x0));
+      }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2)
+        for (let x = Math.round(xs[k]); x < Math.round(xs[k + 1]); x++) this.set(x, y, c, mode);
+    }
+    return this;
+  }
+
   ring(cx, cy, r, w, c) {
     for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) {
       for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {

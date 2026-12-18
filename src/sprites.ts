@@ -24,9 +24,11 @@ export const TILE = {
   grass: 9,
   grassB: 10,
   grassFlowers: 11,
-  path: 12,
-  cobble: 13,
 } as const;
+
+// Frame indexes in ground.png (groundFrames in scripts/sprites/village.mjs):
+// per kind, 16 frames autotiled like WALL caps, then 4 inner-corner nubs.
+export const GROUND = { path: 0, cobble: 20, soil: 40, nub: 16 } as const;
 
 // Frame indexes in walls.png (see wallsSheet in the generator).
 // Caps are autotiled: cap + mask, mask bits N=1 E=2 S=4 W=8 set when that
@@ -67,6 +69,41 @@ export const DECOR = {
   brokenPipe: 13,
   tarPuddle: 14,
   candles: 15,
+} as const;
+
+// Frame indexes in house.png and tree.png
+export const HOUSE = { coral: 0, data: 1, moss: 2 } as const;
+export const TREE = { oak: 0, apple: 1, cherry: 2 } as const;
+
+// Frame indexes in furniture.png (FURNITURE in scripts/sprites/village.mjs)
+export const FURN = {
+  barrel: 0,
+  planterPink: 1,
+  planterBlue: 2,
+  crates: 3,
+  hay: 4,
+  mailbox: 5,
+  scarecrow: 6,
+  stump: 7,
+  berryBush: 8,
+  cabbage: 9,
+  pumpkin: 10,
+  sprouts: 11,
+  sacks: 12,
+  wateringCan: 13,
+  flowerBush: 14,
+  logs: 15,
+} as const;
+
+// Frame indexes in furniture-big.png (BIG_FURNITURE in the generator)
+export const BIG = {
+  well: 0,
+  woodshed: 1,
+  bench: 2,
+  stallCoral: 3,
+  stallData: 4,
+  coop: 5,
+  cart: 6,
 } as const;
 
 // Frame indexes in props.png
@@ -153,6 +190,8 @@ const ANIMS: AnimDef[] = [
   ["banner-sway", "banner", [0, 1], 1.5, -1],
   ["sun-flower-sway", "sun-flower", [0, 1], 2, -1],
   ["windmill-spin", "windmill", range(0, 3), 8, -1],
+  ["hen-walk", "hen", [0, 1], 8, -1],
+  ["hen-peck", "hen", [2, 3, 2, 3, 0], 8, 0],
   ["wheat-sway", "plants", [0, 1, 2, 1].map((f) => PLANT.wheat + f), 3, -1],
   ["tuft-sway", "plants", [0, 1, 2, 1].map((f) => PLANT.tuft + f), 3, -1],
   ["reeds-sway", "plants", [PLANT.reeds, PLANT.reeds + 1], 2, -1],
