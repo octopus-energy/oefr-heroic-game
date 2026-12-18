@@ -58,8 +58,9 @@ export function writeSave(save: Save): void {
 /**
  * Test switches from the URL (the scenario's admin mode, dev builds only):
  *   ?territory=cendres&wave=11  jump straight into a wave-run territory at a wave
- *   ?territory=goudron&room=coeur  a level territory: Entrée then that room
- *                               (elite|coeur|prison|tresor|combat; the Élite brings its Cœur)
+ *   ?territory=goudron&room=prison  a level territory: Entrée, then that room
+ *                               (elite|coeur|prison|tresor|combat), then the Élite and its
+ *                               Cœur after it; the save keeps no palier from it
  *   &seed=abc                   replay a level's map
  *   &admin                      all arms and companions, Constantine invincible, N skips a wave
  *   &reduce                     accessibility: softer control inversion and screen blur

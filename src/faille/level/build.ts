@@ -34,8 +34,11 @@ export function buildLevel(
   seed: string,
 ): Level {
   const webgl = isWebGL(scene);
-  const rnd = new Phaser.Math.RandomDataGenerator([seed]);
-  const plan = generateLevel(req, rnd);
+  const { plan, rng: rnd } = generateLevel(
+    req,
+    seed,
+    (s) => new Phaser.Math.RandomDataGenerator([s]),
+  );
   const map = buildRoom(scene, {
     map: plan.map,
     rnd,

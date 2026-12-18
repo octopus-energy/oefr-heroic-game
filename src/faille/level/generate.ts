@@ -168,7 +168,18 @@ const pieceSize = (p: SetPieceSpec): [number, number] => [
   p.stamp.length,
 ];
 
-export function generateLevel(req: LevelRequest, rng: Rng, tuning: typeof RUN = RUN): LevelPlan {
+/**
+ * The level of `seed`, drawn with `rngOf(seed)`. A seed none of whose layouts fits
+ * moves on to derived seeds (`seed/retry1`, `seed/retry2`...), so a tuning change
+ * can't leave a run without a level. Returns the plan and the Rng it used, which
+ * goes on to dress the level.
+ */
+export function generateLevel<R extends Rng>(
+  req: LevelRequest,
+  seed: string,
+  rngOf: (seed: string) => R,
+  tuning: typeof RUN = RUN,
+): { plan: LevelPlan; rng: R } {
   const [maxW, maxH] = tuning.floor.max;
   for (const p of req.pieces) {
     const [w, h] = pieceSize(p);
@@ -177,6 +188,16 @@ export function generateLevel(req: LevelRequest, rng: Rng, tuning: typeof RUN = 
         `level: set piece "${p.id}" (${w}x${h}) is larger than the biggest room floor (${maxW}x${maxH})`,
       );
   }
+  for (let k = 0; k <= tuning.reseeds; k++) {
+    const rng = rngOf(k ? `${seed}/retry${k}` : seed);
+    const plan = layoutLevel(req, rng, tuning);
+    if (plan) return { plan, rng };
+  }
+  throw new Error(`level: no layout for seed "${seed}" or its ${tuning.reseeds} retries`);
+}
+
+/** One seed's level: its main path, then up to `attempts` layouts of it. */
+function layoutLevel(req: LevelRequest, rng: Rng, tuning: Tuning): LevelPlan | null {
   const main = mainPath(req.shape, rng, tuning);
   const sides: RoomRole[] =
     req.shape.kind === "full" ? (req.withPrison ? ["prison", "tresor"] : ["tresor"]) : [];
@@ -184,14 +205,20 @@ export function generateLevel(req: LevelRequest, rng: Rng, tuning: typeof RUN = 
     const plan = tryLayout(main, sides, req.pieces, rng, tuning);
     if (plan) return plan;
   }
-  throw new Error("level: no layout for this shape");
+  return null;
 }
 
+/**
+ * A short level (a resume at the Cœur, or the ?room= test switch) is a straight path
+ * from the Entrée to its target, then whatever must follow it to stay winnable: the
+ * Cœur behind the Élite. Prison and Trésor sit on that path rather than off it, so
+ * they are the first room past the Entrée and the run can't walk around them.
+ */
 function mainPath(shape: LevelShape, rng: Rng, t: Tuning): RoomRole[] {
   if (shape.kind === "short") {
     if (shape.to === "coeur") return ["entree", "coeur"];
     if (shape.to === "elite") return ["entree", "elite", "coeur"];
-    throw new Error(`level: no short shape to "${shape.to}"`);
+    return ["entree", shape.to, "elite", "coeur"];
   }
   const combats = rng.between(t.combatRooms[0], t.combatRooms[1]);
   return ["entree", ...Array.from({ length: combats }, (): RoomRole => "combat"), "elite", "coeur"];

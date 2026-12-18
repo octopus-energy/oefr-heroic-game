@@ -10,8 +10,10 @@ export const RUN = {
   cell: [30, 24],
   /** Floor width of a corridor in tiles, and its longest straight run. */
   corridor: { width: 3, maxLength: 12 },
-  /** Layouts tried before giving up on a seed and moving to the next. */
+  /** Layouts tried on one seed before moving to a derived one. */
   attempts: 20,
+  /** Derived seeds tried after a seed none of whose layouts fits. */
+  reseeds: 8,
   /** Monsters in a Combat room: base + perDepth × (depth - 1), × the room's floor area over the average, capped. */
   encounter: {
     base: 5,

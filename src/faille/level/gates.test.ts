@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { escapeGate, groupDoors } from "./gates";
-import { generateLevel, type DoorCell, type Rng } from "./generate";
+import {
+  generateLevel,
+  type DoorCell,
+  type LevelPlan,
+  type LevelRequest,
+  type Rng,
+} from "./generate";
 import { RUN } from "./tuning";
 
 const rng = (seed: number): Rng => {
@@ -15,10 +21,20 @@ const rng = (seed: number): Rng => {
   return { frac, between: (min, max) => min + Math.floor(frac() * (max - min + 1)) };
 };
 
+/** The level of seed `n`: its first draw uses rng(n), a derived seed a hash of its name. */
+const gen = (req: LevelRequest, n: number): LevelPlan => generateLevel(req, String(n), rngOf).plan;
+
+const rngOf = (seed: string): Rng =>
+  rng(
+    /^\d+$/.test(seed)
+      ? Number(seed)
+      : [...seed].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619), 2166136261),
+  );
+
 describe("groupDoors", () => {
   it("makes one gate per corridor end, as wide as the corridor", () => {
     for (let s = 1; s <= 20; s++) {
-      const plan = generateLevel({ shape: { kind: "full" }, withPrison: true, pieces: [] }, rng(s));
+      const plan = gen({ shape: { kind: "full" }, withPrison: true, pieces: [] }, s);
       const cells = plan.rooms.flatMap((r) => r.doors);
       const gates = groupDoors(cells);
       const ends = plan.rooms.reduce((n, r) => n + new Set(r.doors.map((d) => d.to)).size, 0);

@@ -21,6 +21,17 @@ const rng = (seed: number): Rng => {
   return { frac, between: (min, max) => min + Math.floor(frac() * (max - min + 1)) };
 };
 
+/** The level of seed `n`: its first draw uses rng(n), a derived seed a hash of its name. */
+const gen = (req: LevelRequest, n: number, tuning?: typeof RUN): LevelPlan =>
+  generateLevel(req, String(n), rngOf, tuning).plan;
+
+const rngOf = (seed: string): Rng =>
+  rng(
+    /^\d+$/.test(seed)
+      ? Number(seed)
+      : [...seed].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619), 2166136261),
+  );
+
 const full = (withPrison = true): LevelRequest => ({
   shape: { kind: "full" },
   withPrison,
@@ -74,7 +85,7 @@ const checkCoeurHidden = (plan: LevelPlan): void => {
 
 describe("generateLevel", () => {
   it("builds the full shape: Entrée first, Élite then Cœur last, 2-4 combats", () => {
-    const plan = generateLevel(full(), rng(1));
+    const plan = gen(full(), 1);
     const roles = plan.rooms.map((r) => r.role);
     expect(roles[0]).toBe("entree");
     expect(roles.slice(-2)).toEqual(["elite", "coeur"]);
@@ -90,7 +101,7 @@ describe("generateLevel", () => {
 
   it("has no Prison once the companion is rescued", () => {
     for (let s = 1; s <= 10; s++) {
-      const roles = generateLevel(full(false), rng(s)).rooms.map((r) => r.role);
+      const roles = gen(full(false), s).rooms.map((r) => r.role);
       expect(roles).not.toContain("prison");
       expect(roles).toContain("tresor");
     }
@@ -99,7 +110,7 @@ describe("generateLevel", () => {
   it.each(Array.from({ length: 50 }, (_, i) => i + 1))(
     "connects every room, keeps them apart and hides the Cœur (seed %i)",
     (seed) => {
-      const plan = generateLevel(full(), rng(seed));
+      const plan = gen(full(), seed);
       checkConnected(plan);
       checkApart(plan);
       checkCoeurHidden(plan);
@@ -107,16 +118,16 @@ describe("generateLevel", () => {
   );
 
   it("connects every room from the Entrée", () => {
-    checkConnected(generateLevel(full(), rng(3)));
+    checkConnected(gen(full(), 3));
   });
 
   it("hides the Cœur behind the Élite", () => {
-    checkCoeurHidden(generateLevel(full(), rng(4)));
+    checkCoeurHidden(gen(full(), 4));
   });
 
   it("keeps rooms apart and within size bounds", () => {
     for (let s = 1; s <= 20; s++) {
-      const plan = generateLevel(full(), rng(s));
+      const plan = gen(full(), s);
       checkApart(plan);
       for (const room of plan.rooms) {
         expect(room.floor.w).toBeGreaterThanOrEqual(RUN.floor.min[0]);
@@ -133,7 +144,7 @@ describe("generateLevel", () => {
 
   it("keeps corridors short", () => {
     for (let s = 1; s <= 50; s++) {
-      const plan = generateLevel(full(), rng(s));
+      const plan = gen(full(), s);
       const inRoom = (c: number, r: number) => plan.rooms.some((room) => inside(room.bounds, c, r));
       const corridor = (c: number, r: number) => walkable(plan.map[r]?.[c]) && !inRoom(c, r);
       let longest = 0;
@@ -153,7 +164,7 @@ describe("generateLevel", () => {
 
   it("opens doors in the walls, facing out of the room", () => {
     for (let s = 1; s <= 20; s++) {
-      const plan = generateLevel(full(), rng(s));
+      const plan = gen(full(), s);
       for (const room of plan.rooms) {
         expect(room.doors.length).toBeGreaterThan(0);
         for (const d of room.doors) {
@@ -171,7 +182,7 @@ describe("generateLevel", () => {
 
   it("hangs Prison and Trésor off the main path before the Élite", () => {
     for (let s = 1; s <= 20; s++) {
-      const plan = generateLevel(full(), rng(s));
+      const plan = gen(full(), s);
       for (const role of ["prison", "tresor"]) {
         const room = byRole(plan, role);
         const parent = plan.rooms[room.parent!]!;
@@ -184,22 +195,35 @@ describe("generateLevel", () => {
   });
 
   it("is the same for the same seed", () => {
-    expect(generateLevel(full(), rng(7))).toEqual(generateLevel(full(), rng(7)));
+    expect(gen(full(), 7)).toEqual(gen(full(), 7));
   });
 
   it("builds the short shape for a resume", () => {
-    const toCoeur = generateLevel(
-      { shape: { kind: "short", to: "coeur" }, withPrison: true, pieces: [] },
-      rng(2),
-    );
+    const toCoeur = gen({ shape: { kind: "short", to: "coeur" }, withPrison: true, pieces: [] }, 2);
     expect(toCoeur.rooms.map((r) => r.role)).toEqual(["entree", "coeur"]);
     checkConnected(toCoeur);
-    const toElite = generateLevel(
-      { shape: { kind: "short", to: "elite" }, withPrison: true, pieces: [] },
-      rng(2),
-    );
+    const toElite = gen({ shape: { kind: "short", to: "elite" }, withPrison: true, pieces: [] }, 2);
     expect(toElite.rooms.map((r) => r.role)).toEqual(["entree", "elite", "coeur"]);
     checkCoeurHidden(toElite);
+  });
+
+  // ?room=: a short level reaches its target room first, and stays winnable
+  it.each(
+    (["coeur", "elite", "prison", "tresor", "combat"] as const).flatMap((to) =>
+      Array.from({ length: 8 }, (_, i) => [to, i + 1] as const),
+    ),
+  )("builds the short shape to %s (seed %i)", (to, seed) => {
+    const plan = gen({ shape: { kind: "short", to }, withPrison: false, pieces: [] }, seed);
+    const roles = plan.rooms.map((r) => r.role);
+    expect(roles[0]).toBe("entree");
+    expect(roles.at(-1)).toBe("coeur");
+    expect(roles.filter((r) => r === to)).toHaveLength(1);
+    const target = byRole(plan, to);
+    expect(target.parent).toBe(byRole(plan, "entree").id);
+    expect(byRole(plan, "entree").doors.some((d) => d.to === target.id)).toBe(true);
+    checkConnected(plan);
+    checkApart(plan);
+    if (to !== "coeur") checkCoeurHidden(plan);
   });
 
   it("centres an anchored piece and fits the Cœur's required pieces around it, short levels too", () => {
@@ -225,7 +249,7 @@ describe("generateLevel", () => {
     ];
     for (const shape of shapes)
       for (let s = 1; s <= 40; s++) {
-        const plan = generateLevel({ shape, withPrison: true, pieces: [dais, islets] }, rng(s));
+        const plan = gen({ shape, withPrison: true, pieces: [dais, islets] }, s);
         const coeur = byRole(plan, "coeur");
         expect(coeur.floor.w).toBeGreaterThanOrEqual(RUN.coeurFloor[0]);
         expect(coeur.floor.h).toBeGreaterThanOrEqual(RUN.coeurFloor[1]);
@@ -244,10 +268,7 @@ describe("generateLevel", () => {
       required: ["coeur" as const],
     };
     for (let s = 1; s <= 20; s++) {
-      const plan = generateLevel(
-        { shape: { kind: "full" }, withPrison: true, pieces: [islets] },
-        rng(s),
-      );
+      const plan = gen({ shape: { kind: "full" }, withPrison: true, pieces: [islets] }, s);
       const coeur = byRole(plan, "coeur");
       const placed = coeur.pieces.filter((p) => p.id === "islets");
       expect(placed).toHaveLength(1);
@@ -273,10 +294,7 @@ describe("generateLevel", () => {
       required: ["combat" as const, "coeur" as const],
     };
     for (let s = 1; s <= 10; s++) {
-      const plan = generateLevel(
-        { shape: { kind: "full" }, withPrison: true, pieces: [wide] },
-        rng(s),
-      );
+      const plan = gen({ shape: { kind: "full" }, withPrison: true, pieces: [wide] }, s);
       checkConnected(plan);
       for (const room of plan.rooms.filter((r) => r.role === "combat" || r.role === "coeur")) {
         expect(room.floor.w).toBeGreaterThan(RUN.floor.min[0]);
@@ -285,17 +303,28 @@ describe("generateLevel", () => {
     }
     const impossible = { ...wide, stamp: ["~".repeat(RUN.floor.max[0] + 1)] };
     expect(() =>
-      generateLevel({ shape: { kind: "full" }, withPrison: true, pieces: [impossible] }, rng(1)),
+      gen({ shape: { kind: "full" }, withPrison: true, pieces: [impossible] }, 1),
     ).toThrow(/set piece "wide"/);
+  });
+
+  it("moves on to derived seeds when no layout fits, and gives up after the last", () => {
+    const tried: string[] = [];
+    const spy = (seed: string): Rng => (tried.push(seed), rngOf(seed));
+    const plan = generateLevel(full(), "abc", spy);
+    expect(tried).toEqual(["abc"]);
+    expect(plan.plan).toEqual(generateLevel(full(), "abc", rngOf).plan);
+    // rooms bigger than their grid cells: no layout ever fits
+    // (RUN is typed by its literal values, hence the cast)
+    const cramped = { ...RUN, cell: [10, 10], attempts: 2, reseeds: 3 } as unknown as typeof RUN;
+    tried.length = 0;
+    expect(() => generateLevel(full(), "abc", spy, cramped)).toThrow(/no layout for seed "abc"/);
+    expect(tried).toEqual(["abc", "abc/retry1", "abc/retry2", "abc/retry3"]);
   });
 
   it("caps optional set pieces at their max", () => {
     const pool = { id: "pool", stamp: ["~~", "~~"], roles: ["combat" as const], max: 2 };
     for (let s = 1; s <= 20; s++) {
-      const plan = generateLevel(
-        { shape: { kind: "full" }, withPrison: true, pieces: [pool] },
-        rng(s),
-      );
+      const plan = gen({ shape: { kind: "full" }, withPrison: true, pieces: [pool] }, s);
       const placed = plan.rooms.flatMap((r) => r.pieces.map((p) => ({ ...p, role: r.role })));
       expect(placed.length).toBeGreaterThanOrEqual(1);
       expect(placed.length).toBeLessThanOrEqual(2);
@@ -304,7 +333,7 @@ describe("generateLevel", () => {
   });
 
   it("draws the map with rooms, corridors, doors and void only", () => {
-    const plan = generateLevel(full(), rng(5));
+    const plan = gen(full(), 5);
     expect(plan.map).toHaveLength(plan.rows);
     for (const row of plan.map) {
       expect(row).toHaveLength(plan.cols);
@@ -324,7 +353,7 @@ describe("generateLevel", () => {
     ];
     const allowed = new Set([..." #fs.D", ...pieces.flatMap((p) => [...p.stamp.join("")])]);
     for (let s = 1; s <= 20; s++) {
-      const plan = generateLevel({ shape: { kind: "full" }, withPrison: true, pieces }, rng(s));
+      const plan = gen({ shape: { kind: "full" }, withPrison: true, pieces }, s);
       for (const row of plan.map) for (const ch of row) expect(allowed).toContain(ch);
     }
   });
