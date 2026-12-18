@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { tr } from "./i18n";
+import { PLAY_MESSAGE } from "./play-layer";
 import { BootScene } from "./scenes/BootScene";
 import { GameScene } from "./scenes/GameScene";
 import { HudScene } from "./scenes/HudScene";
@@ -40,6 +41,23 @@ const rotate = document.getElementById("rotate");
 if (rotate) rotate.textContent = tr("rotate");
 
 const game = new Phaser.Game(config);
+
+// The landing page pauses the game while its play layer is out of fullscreen. Pausing the
+// scenes, not the game, keeps them drawn: leaving fullscreen resizes the canvas, which
+// clears it, and a paused game would never redraw it.
+let pausedByLayer: Phaser.Scene[] = [];
+window.addEventListener("message", (event: MessageEvent<unknown>) => {
+  if (event.origin !== window.location.origin) return;
+  if (event.data === PLAY_MESSAGE.pause && pausedByLayer.length === 0) {
+    pausedByLayer = game.scene.getScenes(true);
+    for (const scene of pausedByLayer) scene.scene.pause();
+    game.sound.pauseAll();
+  } else if (event.data === PLAY_MESSAGE.resume) {
+    for (const scene of pausedByLayer) scene.scene.resume();
+    pausedByLayer = [];
+    game.sound.resumeAll();
+  }
+});
 // dev only: lets browser tests reach the game (sounds playing, scenes)
 if (import.meta.env.DEV) (window as Window & { __game?: Phaser.Game }).__game = game;
 

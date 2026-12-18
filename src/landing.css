@@ -718,7 +718,7 @@ img.px,
   }
 }
 
-/* The game, opened fullscreen over the page on phones and tablets (see landing.ts) */
+/* The game, opened fullscreen over the page (see landing.ts) */
 .play-stage {
   position: fixed;
   inset: 0;
@@ -731,6 +731,54 @@ img.px,
   width: 100%;
   height: 100%;
   border: 0;
+}
+
+/* On a computer, once Esc has left fullscreen: the game pauses, seen through a blur */
+.play-stage__pause {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: color-mix(in srgb, var(--ink) 20%, transparent);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.play-stage--paused .play-stage__pause {
+  display: flex;
+}
+
+.play-stage__pause p {
+  margin: 0;
+  color: var(--text-primary);
+  font: 56px var(--font-pixel);
+  text-shadow:
+    0 3px 0 var(--ink),
+    0 0 12px var(--ink);
+}
+
+.play-stage__pause div {
+  display: flex;
+  gap: 12px;
+}
+
+.play-stage__pause button {
+  padding: 6px 20px;
+  border: 2px solid var(--rim);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text-primary);
+  font: 26px var(--font-pixel);
+  cursor: pointer;
+}
+
+.play-stage__pause button:hover,
+.play-stage__pause button:focus-visible {
+  border-color: var(--sun);
+  color: var(--sun);
 }
 
 body.playing {
