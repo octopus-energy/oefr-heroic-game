@@ -10,5 +10,14 @@ export const RUN = {
   corridor: { width: 3, maxLength: 12 },
   /** Layouts tried before giving up on a seed and moving to the next. */
   attempts: 20,
-  // encounter, captive, treasure, enterDelay: added by Tasks 2, 7 and 8
+  /** Monsters in a Combat room: base + perDepth × (depth - 1), × the room's floor area over the average, capped. */
+  encounter: {
+    base: 5,
+    perDepth: 1.5,
+    max: 14,
+    avgFloorTiles: 19 * 13,
+    escortShare: 1 / 3,
+    surge: 18,
+  },
+  // captive, treasure, enterDelay: added by Tasks 2, 7 and 8
 } as const;

@@ -1,26 +1,10 @@
 import Phaser from "phaser";
 import type { EnemyKind } from "./enemies";
+import { mixed, repeat, type FamilyPlan } from "./level/encounters";
 import type { WaveSpec } from "./types";
 
 // The standard order of the waves in a territory (scenario, "L'ordre type des
 // vagues") and the strength of the arena's trap.
-
-export interface FamilyPlan {
-  /** The family's basic monster (waves 1-4 alone). */
-  base: EnemyKind;
-  /** Joins from wave 6. */
-  second: EnemyKind;
-  mini: EnemyKind;
-  champion: EnemyKind;
-  /** Basic monsters of the families already met: a few reinforcements from wave 6. */
-  previous: EnemyKind[];
-}
-
-const repeat = (kind: EnemyKind, n: number): EnemyKind[] => Array.from({ length: n }, () => kind);
-
-/** `total` monsters taking turns among `kinds`. */
-const mixed = (kinds: EnemyKind[], total: number): EnemyKind[] =>
-  Array.from({ length: total }, (_, i) => kinds[i % kinds.length]!);
 
 /**
  * How many monsters a wave sends, before bosses: 5 on the first wave, 4 escorting
