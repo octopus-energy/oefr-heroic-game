@@ -86,6 +86,12 @@ export const FAILLE_EVENTS = {
   WAVE: "wave",
   /** (wave: number) once a wave is cleared. */
   CLEARED: "cleared",
+  /** (cause: DefeatCause) as the run is lost. */
+  DEFEAT: "defeat",
+  /** () as the last wave is cleared and the territory freed. */
+  LIBERATED: "liberated",
+  /** (safe: boolean) going back to the village mid-run: `safe` at a palier, otherwise running away. */
+  LEFT: "left",
 } as const;
 
 export type TeamOrder = "suis" | "protege" | "attaque";
