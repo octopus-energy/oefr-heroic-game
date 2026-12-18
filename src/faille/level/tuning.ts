@@ -19,5 +19,5 @@ export const RUN = {
     escortShare: 1 / 3,
     surge: 18,
   },
-  // captive, treasure, enterDelay: added by Tasks 2, 7 and 8
+  // captive, treasure, enterDelay: added by Tasks 7 and 8
 } as const;
