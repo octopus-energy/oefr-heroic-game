@@ -11,17 +11,20 @@ This project uses **Phaser 4**, not Phaser 3. Many Phaser 3 APIs (`preFX`, `post
 
 ## Project layout
 
-- `src/scenes/`: one class per Scene. `Boot` loads assets and anims, `Map` (the territories of the Faille Noire), `Game` (a territory's 3 waves, `WAVES_PER_TERRITORY`), `Sanctuary` (the village), `Hud` (UI on its own camera, launched by `Game`), `Touch` (mobile controls).
+- `src/scenes/`: one class per Scene. `Boot` loads assets and anims, `Map` (the territories of the Faille Noire), `Game` (a territory's run: its 3 waves, `WAVES_PER_TERRITORY`, for an arena territory, its generated rooms for a level territory), `Sanctuary` (the village), `Hud` (UI on its own camera, launched by `Game`), `Touch` (mobile controls). `hud/minimap.ts`: the level's map in the HUD corner.
 - `src/territories.ts`: the four territories, the arms they unlock and their companion. `src/progress.ts`: the save and the URL test switches.
 - `src/faille/`: what plugs into `Game`, through the `Faille` interface in `types.ts`. The Scene keeps the game rules.
   - `arenas/<territory>.ts`: the room, its trap and its waves (`room.ts` builds walls and floor from an ASCII map, `waves.ts` the scenario's wave order).
+  - `level/`: a level territory's run map, pure where it can be tested. `generate.ts` the seeded rooms and corridors, `encounters.ts` each room's fight and trap strength, `gates.ts` the root gates' geometry, `doors.ts` the gates themselves, `build.ts` the plan turned into game objects (only rooms near Constantine awake), `tuning.ts` every run value (`RUN`), `types.ts` the territory contract (`LevelTerritoryDef`).
+  - `run/`: how a run unfolds (`RunFlow`, `RunHost` in `types.ts`). `wave-run.ts` an arena's 3 waves, `room-run.ts` a level's rooms, `burst.ts` one locked room's fight, `heart.ts` the Cœur (champion, then the surge), `prison.ts` the captive companion, `elite.ts` the elite roll.
   - `enemies/<family>.ts`: each fossil family's monsters and bosses. `tools/<arm>.ts`: Constantine's arms. `companions/<id>.ts`: the purified champions (`companion.ts` is their shared AI).
 - `src/fx/`: rendering helpers. `render.ts` (`isWebGL`, `lit`, `addCameraFx`), `shaders.ts` (GLSL objects and the grade filter), `shadows.ts` (blob shadows).
 - `src/autotile.ts`: 3/4-view wall tops and contact shadows, shared by the arena and the village.
 - `src/sprites.ts`: loading, frame constants and animations. `src/input.ts`: movement keys. `src/ui.ts`: text styles.
+- `src/room-music.ts`: a level room's music tier (`roomMusic`), apart from `sfx.ts` so it can be tested.
 - `src/sfx.ts`: sound loading, `playSfx` (pitch variation, per-key throttle, voice cap), ambience loops, volume and mute (saved in the browser, M key and the HUD button). Territory code plays sounds with `f.sfx(key)`.
 - `src/analytics/`: play tracking with Vercel Web Analytics, outside the scenes. `events.ts` lists every event (at most 2 flat properties each), `tracker.ts` turns game facts into events, `observer.ts` listens to the Game scene's bus, `sink.ts` is the only file that knows Vercel. Dev builds log events to the console instead of sending them; `?notrack` turns tracking off.
-- The game opens in the village, whose Brèches lead into the territories. Open the map with `?scene=Map`, a wave territory with `?territory=cendres&wave=2`, a level territory at a room with `?territory=goudron&room=coeur` (`elite|coeur|prison|tresor|combat`, replay a map with `&seed=abc`), and add `&admin` for every arm and companion, invincibility and N to skip a wave.
+- The game opens in the village, whose Brèches lead into the territories. Open the map with `?scene=Map`, a wave territory with `?territory=cendres&wave=2`, a level territory's room with `?territory=goudron&room=prison` (`elite|coeur|prison|tresor|combat`: Entrée, that room, then the Élite and Cœur; no palier saved), replay a map with `&seed=abc`, and add `&admin` for every arm and companion, invincibility and N to skip a wave.
 
 ## Good practice
 
@@ -81,7 +84,7 @@ All sound is synthesised in code too: `scripts/sfx/<group>.mjs` (player, game, a
 - `pnpm sfx` writes `public/assets/sfx/<key>.wav` (22050 Hz mono, `<key>-<n>.wav` for variants) and `src/sfx.gen.ts` (the key table, and the `SfxKey` type). Never edit these outputs by hand. It prints each file's length, peak and loudness, and checks the ambience loop seams.
 - Keep randomness seeded (the `r` passed to each sound) so the files stay the same between runs. Tune how often and how loud a key plays in the `TUNING` table of `src/sfx.ts`.
 - Frequent sounds (shots, steps, hits) stay quiet and throttled; purification sounds joyful, never like a death.
-- Music (`scripts/sfx/music.mjs`): the village tune and, per territory, one loop per intensity tier (`music-<territory>-<n>`). A territory's tiers share tempo, bars and chords, render past the loop and `fold` the tail onto the start; the game crossfades them at the same playback position as each wave starts (`TERRITORY_MUSIC` in `src/sfx.ts` maps first wave to tier, `bindMusic` in the Game scene). Balance layers with each tune's `*_MIX` table and tier loudness with `TIER_LEVELS`; playback volume and fades are the `CHANNELS` table of `src/sfx.ts`.
+- Music (`scripts/sfx/music.mjs`): the village tune and, per territory, one loop per intensity tier (`music-<territory>-<n>`). A territory's tiers share tempo, bars and chords, render past the loop and `fold` the tail onto the start; the game crossfades them at the same playback position (`bindMusic` in the Game scene): an arena territory as each wave starts (`TERRITORY_MUSIC` in `src/sfx.ts` maps first wave to tier), a level territory as each room's fight starts (`roomMusic`). Balance layers with each tune's `*_MIX` table and tier loudness with `TIER_LEVELS`; playback volume and fades are the `CHANNELS` table of `src/sfx.ts`.
 - Territory music is not loaded at Boot: `loadTerritoryMusic` fetches a territory's tiers on entering it, and the music starts once they are in the cache.
 
 ## Commands
