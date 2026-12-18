@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { addCap, addContactShadows, neighbourMask } from "../autotile";
-import { addCameraFx, isWebGL, lit } from "../fx/render";
+import { addCameraFx, addUiCamera, isWebGL, lit } from "../fx/render";
 import { addSky, addWater } from "../fx/shaders";
 import { Shadows } from "../fx/shadows";
 import { createMoveKeys, facing, readMove, type Dir, type MoveKeys } from "../input";
@@ -28,7 +28,7 @@ import {
   type TerritoryId,
 } from "../territories";
 import { tr } from "../i18n";
-import { addLangToggle, HINT_FONT, UI_FONT } from "../ui";
+import { addLabel, addLangToggle, HINT_TEXT, type Label } from "../ui";
 import type { TouchBinding, TouchScene } from "./TouchScene";
 
 // Le Sanctuaire: the village around l'Arbre-Mère, in 3/4 view like the Faille
@@ -216,7 +216,7 @@ interface Rift {
   id: TerritoryId;
   x: number;
   open: boolean;
-  label: Phaser.GameObjects.Text;
+  label: Label;
 }
 
 // Late-afternoon sun from the north-west, relative to the camera centre
@@ -253,7 +253,9 @@ export class SanctuaryScene extends Phaser.Scene {
   private tree!: Phaser.GameObjects.Image;
   private keys!: MoveKeys;
   private touch!: TouchScene;
-  private hint!: Phaser.GameObjects.Text;
+  private hint!: Label;
+  /** Draws the screen-pinned labels, clear of the main camera's filters. */
+  private uiCam!: Phaser.Cameras.Scene2D.Camera;
   private shadows!: Shadows;
   private dir: Dir = "down";
   private flip = false;
@@ -337,15 +339,13 @@ export class SanctuaryScene extends Phaser.Scene {
     this.touch.bind(touchBinding);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.touch.unbind(touchBinding));
 
-    this.add.text(8, 6, tr("sanctuaryTitle"), UI_FONT).setScrollFactor(0).setDepth(10_000);
-    addLangToggle(this, 8, 20);
-    this.hint = this.add
-      .text(0, 0, tr("sanctuaryHint"), HINT_FONT)
-      .setOrigin(1, 1)
-      .setScrollFactor(0)
-      .setDepth(10_000);
+    const title = addLabel(this, 8, 6, tr("sanctuaryTitle"));
+    const lang = addLangToggle(this, 8, 20);
+    this.hint = addLabel(this, 0, 0, tr("sanctuaryHint"), HINT_TEXT).setOrigin(1, 1);
     onResize(this, () => this.hint.setPosition(this.scale.width - 8, this.scale.height - 6));
+    this.uiCam = addUiCamera(this, [title, lang, this.hint]);
     this.cameras.main.fadeIn(600, 16, 0, 48);
+    this.uiCam.fadeIn(600, 16, 0, 48);
   }
 
   // ---------------------------------------------------------------------------
@@ -762,12 +762,10 @@ export class SanctuaryScene extends Phaser.Scene {
       this.solid(solids, x, y - 26, 64, 24);
       if (!open) this.solid(solids, x, y - 8, MOUTH * 2 + 2, 12);
 
-      const label = this.add
-        .text(x, y - 84, `${m.name}\n${this.riftState(id, open)}`, {
-          ...HINT_FONT,
-          align: "center",
-          color: open ? "#F0FFFF" : "#A49FC8",
-        })
+      const label = addLabel(this, x, y - 84, `${m.name}\n${this.riftState(id, open)}`, {
+        align: "center",
+        color: open ? 0xf0ffff : 0xa49fc8,
+      })
         .setOrigin(0.5, 1)
         .setDepth(9_600)
         .setAlpha(0);
@@ -861,6 +859,7 @@ export class SanctuaryScene extends Phaser.Scene {
     playSfx(this, "ui-confirm");
     this.tweens.add({ targets: this.player, alpha: 0, scale: 0.6, duration: 380 });
     this.cameras.main.fadeOut(400, 16, 0, 48);
+    this.uiCam.fadeOut(400, 16, 0, 48);
     this.time.delayedCall(420, () => this.scene.start("Game", { territory: id }));
   }
 

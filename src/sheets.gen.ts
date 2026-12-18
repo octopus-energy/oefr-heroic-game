@@ -114,6 +114,8 @@ export const SHEETS = {
   "rouille-net": ["fx", 48, 48, false],
   "rouille-wrap": ["fx", 32, 32, false],
   "rouille-wave": ["fx", 32, 24, false],
+  "font-body": ["fonts", 9, 14, false],
+  "font-tiny": ["fonts", 7, 10, false],
   "tool-lance": ["tools", 16, 16, false],
   "tool-arrosoir": ["tools", 16, 16, false],
   "tool-cle": ["tools", 16, 16, false],

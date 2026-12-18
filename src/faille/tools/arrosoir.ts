@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { FX } from "../../sprites";
-import { UI_FONT } from "../../ui";
+import { addLabel } from "../../ui";
 import { MARSH_FX } from "../arenas/goudron";
 import type { Faille, ToolDef } from "../types";
 
@@ -22,10 +22,7 @@ let sparkle: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
 
 /** Green "+n" rising from what the rain healed. */
 function healText(f: Faille, x: number, y: number, n: number): void {
-  const t = f.scene.add
-    .text(x, y, `+${n}`, { ...UI_FONT, fontSize: "9px", color: "#A6F57E" })
-    .setOrigin(0.5)
-    .setDepth(10_000);
+  const t = addLabel(f.scene, x, y, `+${n}`, { color: 0xa6f57e }).setOrigin(0.5).setDepth(10_000);
   f.scene.tweens.add({
     targets: t,
     y: y - 16,

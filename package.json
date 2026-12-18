@@ -15,7 +15,7 @@
     "check": "pnpm typecheck && pnpm lint && pnpm format:check",
     "prepare": "husky",
     "skills:sync": "node scripts/sync-phaser-skills.mjs",
-    "sprites": "node scripts/generate-sprites.mjs && oxfmt src/sheets.gen.ts",
+    "sprites": "node scripts/generate-sprites.mjs && oxfmt src/sheets.gen.ts src/fonts.gen.ts",
     "sfx": "node scripts/generate-sfx.mjs && oxfmt src/sfx.gen.ts"
   },
   "dependencies": {

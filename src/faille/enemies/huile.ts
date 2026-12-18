@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { lit } from "../../fx/render";
-import { UI_FONT } from "../../ui";
+import { addLabel, type Label } from "../../ui";
 import type { Companion } from "../companion";
 import type { Enemy, EnemyDef } from "../enemy";
 import type { Faille, GroundZone } from "../types";
@@ -809,7 +809,7 @@ const remorqueur: EnemyDef = {
 interface Boiler {
   steam: GroundZone;
   gauge: Phaser.GameObjects.Graphics;
-  label: Phaser.GameObjects.Text;
+  label: Label;
   puffs: Phaser.GameObjects.Particles.ParticleEmitter;
 }
 const boilers = new Map<Enemy, Boiler>();
@@ -892,8 +892,7 @@ const chaudiere: EnemyDef = {
       steam,
       puffs,
       gauge: scene.add.graphics(),
-      label: scene.add
-        .text(e.x, e.y, "SOUPAPE !", { ...UI_FONT, fontSize: "8px", color: "#A6F57E" })
+      label: addLabel(scene, e.x, e.y, "SOUPAPE !", { color: 0xa6f57e })
         .setOrigin(0.5, 1)
         .setDepth(9_560),
     };

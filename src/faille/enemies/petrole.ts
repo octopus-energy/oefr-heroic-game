@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import { lit } from "../../fx/render";
 import { addTarPool } from "../../fx/shaders";
-import { UI_FONT } from "../../ui";
+import { addLabel } from "../../ui";
 import { MARSH_FX, MARSH_ISLETS, onIslet } from "../arenas/goudron";
 import type { Enemy, EnemyDef } from "../enemy";
 import type { Faille, GroundZone } from "../types";
@@ -630,7 +630,7 @@ function absorb(f: Faille, e: Enemy): void {
       if (!heal) return;
       e.hp = Math.min(e.hpMax, e.hp + heal);
       f.flash(e.x, e.y, 0x8f80ff, 140, 1.8, 500);
-      floatText(f, e.x, e.y - 50, `+${heal}`, "#8F80FF");
+      floatText(f, e.x, e.y - 50, `+${heal}`, 0x8f80ff);
     },
   });
 }
@@ -766,11 +766,8 @@ function floodVisual(f: Faille, half: Phaser.Geom.Rectangle): { recede(): void }
   };
 }
 
-function floatText(f: Faille, x: number, y: number, text: string, color: string): void {
-  const t = f.scene.add
-    .text(x, y, text, { ...UI_FONT, fontSize: "10px", color })
-    .setOrigin(0.5)
-    .setDepth(10_000);
+function floatText(f: Faille, x: number, y: number, text: string, color: number): void {
+  const t = addLabel(f.scene, x, y, text, { color }).setOrigin(0.5).setDepth(10_000);
   f.scene.tweens.add({
     targets: t,
     y: y - 16,

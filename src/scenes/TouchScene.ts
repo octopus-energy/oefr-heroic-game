@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { tr } from "../i18n";
-import { HINT_FONT } from "../ui";
+import { addLabel, type Label } from "../ui";
 
 // Twin-stick layout, in game pixels (the 640x360 canvas, scaled up on a phone).
 const STICK = {
@@ -85,10 +85,10 @@ export class TouchScene extends Phaser.Scene {
   private moveStick = new Stick();
   private aimStick = new Stick();
   private gfx!: Phaser.GameObjects.Graphics;
-  private swapText!: Phaser.GameObjects.Text;
-  private fullText!: Phaser.GameObjects.Text;
+  private swapText!: Label;
+  private fullText!: Label;
   private buttonIcons: Phaser.GameObjects.Image[] = [];
-  private buttonLabels: Phaser.GameObjects.Text[] = [];
+  private buttonLabels: Label[] = [];
   private readonly moveOut = new Phaser.Math.Vector2();
   private readonly aimOut = new Phaser.Math.Vector2();
 
@@ -136,9 +136,8 @@ export class TouchScene extends Phaser.Scene {
     this.gfx = this.add.graphics();
     this.buttonIcons = [];
     this.buttonLabels = [];
-    const label = { ...HINT_FONT, color: "#F0FFFF" };
-    this.swapText = this.add.text(0, 0, this.binding?.swapLabel ?? "", label).setOrigin(0.5);
-    this.fullText = this.add.text(0, 0, "", label).setOrigin(0.5);
+    this.swapText = addLabel(this, 0, 0, this.binding?.swapLabel ?? "").setOrigin(0.5);
+    this.fullText = addLabel(this, 0, 0, "").setOrigin(0.5);
 
     const E = Phaser.Input.Events;
     this.input.on(E.POINTER_DOWN, this.onDown, this);
@@ -259,9 +258,7 @@ export class TouchScene extends Phaser.Scene {
     const laid = this.buttonLayout();
     while (this.buttonIcons.length < laid.length) {
       this.buttonIcons.push(this.add.image(0, 0, "tool-lance"));
-      this.buttonLabels.push(
-        this.add.text(0, 0, "", { ...HINT_FONT, color: "#F0FFFF" }).setOrigin(0.5),
-      );
+      this.buttonLabels.push(addLabel(this, 0, 0, "").setOrigin(0.5));
     }
     this.buttonIcons.forEach((img, i) => {
       const at = laid[i];

@@ -12,7 +12,7 @@ import {
   type TerritoryId,
 } from "../territories";
 import { tr } from "../i18n";
-import { addLangToggle, HINT_FONT, UI_FONT } from "../ui";
+import { addLabel, addLangToggle, HINT_TEXT } from "../ui";
 import type { TouchBinding, TouchScene } from "./TouchScene";
 
 // The map of the Faille Noire: the four territories along the rift, in the
@@ -67,18 +67,17 @@ export class MapScene extends Phaser.Scene {
       blendMode: Phaser.BlendModes.ADD,
     });
 
-    const title = this.add
-      .text(0, 22, tr("mapTitle"), { ...UI_FONT, fontSize: "18px" })
-      .setOrigin(0.5);
-    const loot = this.add
-      .text(0, 44, tr("mapLoot", { seve: this.save.seve, eclat: this.save.eclat }), {
-        ...HINT_FONT,
-        color: "#FFD23F",
-      })
-      .setOrigin(0.5);
+    const title = addLabel(this, 0, 22, tr("mapTitle"), { scale: 2 }).setOrigin(0.5);
+    const loot = addLabel(
+      this,
+      0,
+      44,
+      tr("mapLoot", { seve: this.save.seve, eclat: this.save.eclat }),
+      { color: 0xffd23f },
+    ).setOrigin(0.5);
     TERRITORY_ORDER.forEach((t) => this.addCard(t));
     this.frame = this.add.graphics();
-    const hint = this.add.text(0, 0, tr("mapHint"), HINT_FONT).setOrigin(1, 1);
+    const hint = addLabel(this, 0, 0, tr("mapHint"), HINT_TEXT).setOrigin(1, 1);
     const total = TERRITORY_ORDER.length * CARD.w + (TERRITORY_ORDER.length - 1) * CARD.gap;
     onResize(this, () => {
       const { width, height } = this.scale;
@@ -136,19 +135,15 @@ export class MapScene extends Phaser.Scene {
     bg.lineStyle(1, open ? m.color : 0x3a2e54, 1).strokeRoundedRect(0, 0, CARD.w, CARD.h, 6);
     c.add(bg);
     c.add(
-      this.add
-        .text(CARD.w / 2, 14, m.name, {
-          ...UI_FONT,
-          align: "center",
-          wordWrap: { width: CARD.w - 12 },
-        })
+      addLabel(this, CARD.w / 2, 14, m.name, { align: "center", wrap: CARD.w - 12 })
         .setOrigin(0.5, 0)
         .setAlpha(open ? 1 : 0.5),
     );
     c.add(
-      this.add
-        .text(CARD.w / 2, 44, m.family, { ...HINT_FONT, color: open ? "#F0FFFF" : "#5E4D7D" })
-        .setOrigin(0.5, 0),
+      addLabel(this, CARD.w / 2, 44, m.family, { color: open ? 0xf0ffff : 0x5e4d7d }).setOrigin(
+        0.5,
+        0,
+      ),
     );
     const palier = this.save.palier[t] ?? 0;
     const state = !open
@@ -159,13 +154,9 @@ export class MapScene extends Phaser.Scene {
           ? tr("resumeWave", { wave: palier + 1, waves: WAVES_PER_TERRITORY })
           : tr("reconquer");
     c.add(
-      this.add
-        .text(CARD.w / 2, CARD.h - 13, state, {
-          ...UI_FONT,
-          fontSize: "8px",
-          color: freed ? "#A6F57E" : open ? "#FFD23F" : "#5E4D7D",
-        })
-        .setOrigin(0.5),
+      addLabel(this, CARD.w / 2, CARD.h - 13, state, {
+        color: freed ? 0xa6f57e : open ? 0xffd23f : 0x5e4d7d,
+      }).setOrigin(0.5),
     );
     // the companion waiting at wave 2, silhouetted until purified
     const comp = COMPANIONS[m.companion];
@@ -175,12 +166,9 @@ export class MapScene extends Phaser.Scene {
     if (!won) pet.setTint(0x100030).setAlpha(open ? 0.8 : 0.3);
     c.add(pet);
     c.add(
-      this.add
-        .text(CARD.w / 2, 112, won ? comp.name.split(",")[0]! : "?", {
-          ...HINT_FONT,
-          color: won ? "#FFD23F" : "#5E4D7D",
-        })
-        .setOrigin(0.5),
+      addLabel(this, CARD.w / 2, 112, won ? comp.name.split(",")[0]! : "?", {
+        color: won ? 0xffd23f : 0x5e4d7d,
+      }).setOrigin(0.5),
     );
     // arms gained when this territory opens
     m.tools.forEach((id, i) => {
@@ -188,12 +176,11 @@ export class MapScene extends Phaser.Scene {
       c.add(this.add.image(ix, 134, `tool-${id}`).setAlpha(open ? 1 : 0.25));
     });
     c.add(
-      this.add
-        .text(CARD.w / 2, 146, m.tools.map((id) => TOOLS[id].name).join("\n"), {
-          ...HINT_FONT,
-          fontSize: "6px",
-          align: "center",
-        })
+      addLabel(this, CARD.w / 2, 146, m.tools.map((id) => TOOLS[id].name).join("\n"), {
+        ...HINT_TEXT,
+        font: "font-tiny",
+        align: "center",
+      })
         .setOrigin(0.5, 0)
         .setAlpha(open ? 1 : 0.3),
     );
