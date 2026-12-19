@@ -1,26 +1,29 @@
 import Phaser from "phaser";
-import { TERRITORY_DEFS } from "../faille/arenas";
+import { territoryDef } from "../faille/arenas";
 import { Companion } from "../faille/companion";
 import { COMPANIONS } from "../faille/companions";
-import { Enemy } from "../faille/enemy";
+import { Enemy, type EnemyDef } from "../faille/enemy";
 import { ENEMIES, type EnemyKind } from "../faille/enemies";
-import { TOOL_ORDER, TOOLS } from "../faille/tools";
 import {
   FAILLE_EVENTS,
   type DefeatCause,
   type Arena,
-  type Defence,
   type Emitters,
   type Faille,
   type GroundZone,
   type ShotOpts,
-  type TeamOrder,
-  type TerritoryDef,
+  type ArenaTerritoryDef,
   type Trap,
-  type WaveSpec,
 } from "../faille/types";
-import { trapLevel } from "../faille/waves";
-import { tr, type TextKey } from "../i18n";
+import { buildLevel } from "../faille/level/build";
+import type { Level, LevelTerritoryDef } from "../faille/level/types";
+import { rollElite } from "../faille/run/elite";
+import { RoomRun } from "../faille/run/room-run";
+import type { RunFlow, RunHost } from "../faille/run/types";
+import { roomMusic } from "../room-music";
+import type { RoomRole } from "../faille/level/generate";
+import { WaveRun } from "../faille/run/wave-run";
+import { tr } from "../i18n";
 import { addCameraFx, isWebGL, lit } from "../fx/render";
 import type { GradeFilter } from "../fx/shaders";
 import { Shadows } from "../fx/shadows";
@@ -28,8 +31,8 @@ import { createMoveKeys, facing, readMove, type Dir, type MoveKeys } from "../in
 import {
   isUnlocked,
   loadSave,
-  ownedCompanions,
-  unlockedTools,
+  selectedCompanion,
+  levelShape,
   urlFlags,
   writeSave,
   type Save,
@@ -48,27 +51,24 @@ import {
   stopMusic,
   territoryMusic,
   toggleMute,
-  TOOL_SFX,
   type SfxKey,
   type SfxOpts,
 } from "../sfx";
 import { FX, type PickupKind } from "../sprites";
 import {
-  PALIER_EVERY,
   TERRITORIES,
   TERRITORY_ORDER,
-  WAVES_PER_TERRITORY,
+  type CompanionId,
   type TerritoryId,
   type TerritoryMeta,
-  type ToolId,
 } from "../territories";
 import { addLabel } from "../ui";
-import type { HudScene, HudState } from "./HudScene";
-import type { TouchBinding, TouchButton, TouchScene } from "./TouchScene";
+import { SOUND_INSET, type HudScene, type HudState } from "./HudScene";
+import type { TouchBinding, TouchScene } from "./TouchScene";
 
 // La Faille Noire: Constantine defends the Graine-Lumière against 3 waves of
 // a fossil army, in one of the four territories. The territory brings the
-// room, its trap and its waves; the families, arms and companions plug in
+// room, its trap and its waves; the families and companions plug in
 // through the `Faille` interface (src/faille/types.ts).
 
 export interface GameData {
@@ -83,12 +83,13 @@ interface Flash {
 }
 
 const SEED_MAX = 20;
+/** The caged Graine's tint: dull, cold, its light held. Canvas draws no tint: it fades instead. */
+const CAGED_TINT = 0x5a4a70;
+const CAGED_ALPHA_CANVAS = 0.55;
 /** The Graine-Lumière's warning chime plays at or below this life. */
 const SEED_LOW = 6;
 const PLAYER_MAX = 6;
 const PLAYER_SPEED = 110;
-/** Scenario: the pause between two waves lasts only 2 seconds. */
-const WAVE_PAUSE = 2000;
 // The aim stick only gives a direction: aim this far out, so the camera leans as with a mouse
 const TOUCH_AIM_REACH = 160;
 const MAX_FLOWERS = 70;
@@ -101,19 +102,11 @@ const REINFORCED_HP = 1.5;
 const ELITE_HP = 2.2;
 /** Mini-bosses and champions keep this share of their HP, so boss fights stay short. */
 const BOSS_HP = 0.6;
-const ORDERS: TeamOrder[] = ["suis", "protege", "attaque"];
-const ORDER_LABEL: Record<TeamOrder, TextKey> = {
-  suis: "orderFollow",
-  protege: "orderProtect",
-  attaque: "orderAttack",
-};
-// Arm keys: the digit row (Phaser reads key codes, so AZERTY's & é " ' ( - work too)
-const TOOL_KEYS = ["ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX"];
 
 export class GameScene extends Phaser.Scene {
   private tid: TerritoryId = "goudron";
   private meta!: TerritoryMeta;
-  private tdef!: TerritoryDef;
+  private tdef!: ArenaTerritoryDef | LevelTerritoryDef;
   private save!: Save;
   private flags!: UrlFlags;
   /** Read by the analytics observer (src/analytics/observer.ts). */
@@ -122,15 +115,21 @@ export class GameScene extends Phaser.Scene {
   private trap: Trap | null = null;
 
   private arena!: Arena;
+  /** The rooms and corridors of a level territory; null in a one-room arena. */
+  private level: Level | null = null;
   private player!: Phaser.Physics.Arcade.Sprite;
-  private lightSeed!: Phaser.Physics.Arcade.Sprite;
+  /** The Graine-Lumière: on the arena's dais, or on the Cœur's in a level. */
+  private lightSeed: Phaser.Physics.Arcade.Sprite | null = null;
+  /** Open in an arena; caged in a level until the Cœur's champion is purified. */
+  private graine: "open" | "caged" = "open";
+  /** Golden pollen around the Graine, rising only while it is open. */
+  private pollen: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private seeds!: Phaser.Physics.Arcade.Group;
   private shots!: Phaser.Physics.Arcade.Group;
   private enemies!: Phaser.Physics.Arcade.Group;
   private pickups!: Phaser.Physics.Arcade.Group;
   private team!: Phaser.Physics.Arcade.Group;
   private zones: GroundZone[] = [];
-  private defences: Defence[] = [];
   private flowers: Phaser.GameObjects.Image[] = [];
   private husks: Phaser.GameObjects.Image[] = [];
   private glows = new Map<Phaser.GameObjects.GameObject, Phaser.GameObjects.PointLight>();
@@ -139,6 +138,7 @@ export class GameScene extends Phaser.Scene {
   private keys!: MoveKeys;
   private hud!: HudScene;
   private touch!: TouchScene;
+  private touchBinding!: TouchBinding;
   private camTarget = new Phaser.Math.Vector2();
   private aimWorld = new Phaser.Math.Vector2();
   private aimDir = new Phaser.Math.Vector2(0, 1);
@@ -173,25 +173,17 @@ export class GameScene extends Phaser.Scene {
   private statuses = new Map<string, string>();
 
   // Run state
-  private wave = 0;
-  private spec: WaveSpec | null = null;
-  private spawnQueue: EnemyKind[] = [];
+  /** The 3 waves of the arena: when monsters come and when the run ends. */
+  private run!: RunFlow;
   /** Monsters still rising out of their fissure: the wave isn't over yet. */
   private rising = 0;
-  private nextSpawn = 0;
-  private betweenWaves = false;
-  private choosing = false;
   private over = false;
-  /** The run is already on its way out (freed, or going home from a palier). */
+  /** The territory is freed and the run is on its way out. */
   private ending = false;
   private overAt = 0;
   private loot: Record<PickupKind, number> = { seve: 0, eclat: 0, rosee: 0, rayon: 0, brise: 0 };
-  private tools: ToolId[] = [];
-  private toolReady = new Map<ToolId, number>();
-  /** Touch: which page of four arms is shown. */
-  private toolPage = 0;
+  private shotCount = 0;
   private assault = 0;
-  private order: TeamOrder = "suis";
 
   constructor() {
     super("Game");
@@ -203,27 +195,26 @@ export class GameScene extends Phaser.Scene {
     this.flags = urlFlags();
     this.tid = this.pickTerritory(data);
     this.meta = TERRITORIES[this.tid];
-    this.tdef = TERRITORY_DEFS[this.tid];
-    const firstWave = data.wave ?? this.flags.wave ?? (this.save.palier[this.tid] ?? 0) + 1;
-    this.wave = Phaser.Math.Clamp(firstWave, 1, WAVES_PER_TERRITORY) - 1;
-    // resuming at a palier: the empty arena is not a cleared wave
-    this.betweenWaves = true;
+    const waveTest = data.wave ?? this.flags.wave;
+    const def = territoryDef(this.tid, waveTest !== null && !this.flags.room);
+    this.tdef = def;
 
     this.webgl = isWebGL(this);
     if (this.webgl) this.lights.enable().setAmbientColor(this.tdef.ambient);
 
-    this.arena = this.tdef.buildArena(this);
+    let start: { x: number; y: number };
+    if (def.kind === "level") start = this.startLevel(def);
+    else {
+      this.arena = def.buildArena(this);
+      this.run = new WaveRun(this.createRunHost(), def, { firstWave: waveTest ?? 1 });
+      const at = this.arena.seedPos!;
+      this.createSeed(at);
+      start = { x: at.x, y: at.y + 70 };
+    }
     this.zones = [...this.arena.zones];
     this.shadows = new Shadows(this);
-    const { x: cx, y: cy } = this.arena.seedPos;
 
-    this.lightSeed = this.physics.add
-      .staticSprite(cx, cy - 18, "light-seed")
-      .play("light-seed-pulse");
-    (this.lightSeed.body as Phaser.Physics.Arcade.StaticBody).setSize(22, 14).setOffset(5, 32);
-    this.lightSeed.setDepth(this.lightSeed.y + 18);
-
-    this.player = this.physics.add.sprite(cx, cy + 70, "constantine").play("idle-down");
+    this.player = this.physics.add.sprite(start.x, start.y, "constantine").play("idle-down");
     this.player.body!.setSize(14, 10, false);
     (this.player.body as Phaser.Physics.Arcade.Body).setOffset(9, 20);
     this.player.setCollideWorldBounds(true);
@@ -246,19 +237,13 @@ export class GameScene extends Phaser.Scene {
     this.scene.launch("Hud");
     this.hud.bind(() => this.hudState());
 
-    this.tools = unlockedTools(this.save, this.flags.admin);
-    for (const id of this.tools) TOOLS[id].start?.(this.faille);
-    ownedCompanions(this.save, this.flags.admin).forEach((id) => this.addCompanion(id));
+    const selected = selectedCompanion(this.save, this.flags.admin);
+    if (selected) this.addCompanion(selected);
     this.trap = this.tdef.createTrap?.(this.faille) ?? null;
 
     this.createInput();
     startAmbience(this, AMBIENCE[this.tid]);
     this.bindMusic();
-    this.bus.on(FAILLE_EVENTS.TOOL, (id: ToolId, point: Phaser.Math.Vector2) => {
-      this.sfx(TOOL_SFX[id]);
-      // the net lands a moment after the throw
-      if (id === "filet") this.sfx("filet-splash", { at: point, delay: 380 });
-    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       stopAmbience(this);
       stopMusic(this);
@@ -268,18 +253,123 @@ export class GameScene extends Phaser.Scene {
     });
 
     this.cameras.main.fadeIn(600, 16, 0, 48);
+    // a level starts in its Entrée, whose banner is the intro
+    if (this.level) {
+      this.run.start();
+      return;
+    }
+    const { firstWave: wave } = this.run;
     this.hud.showBanner(
-      firstWave > 1
-        ? tr("resumeAt", { name: this.meta.name, wave: firstWave })
+      wave > 1
+        ? tr("resumeAt", { name: this.meta.name, wave })
         : `${this.meta.name}\n« ${this.meta.intro} »`,
       2400,
     );
-    this.time.delayedCall(firstWave > 1 ? 1600 : 2600, () => this.startWave());
+    this.time.delayedCall(wave > 1 ? 1600 : 2600, () => this.run.start());
+  }
+
+  /**
+   * A level territory: this run's map of rooms (a new one each run), the
+   * Graine caged on the Cœur's dais, and the room flow. Constantine starts in
+   * the Entrée.
+   */
+  private startLevel(def: LevelTerritoryDef): { x: number; y: number } {
+    const seed = this.flags.seed ?? String(Date.now());
+    const shape = levelShape(this.save, this.tid, this.flags);
+    const level = buildLevel(
+      this,
+      def,
+      {
+        shape,
+        withPrison: !this.save.companions.includes(this.meta.companion),
+        pieces: def.pieces,
+      },
+      seed,
+    );
+    this.level = level;
+    this.arena = level;
+    this.graine = "caged";
+    this.createSeed(level.seedPos);
+    // its look lives with its state: the Cœur's run starts seconds later
+    this.lightSeed?.setTint(CAGED_TINT);
+    if (!this.webgl) this.lightSeed?.setAlpha(CAGED_ALPHA_CANVAS);
+    this.run = new RoomRun(this.createRunHost(), {
+      level,
+      def,
+      seed,
+      resumed: !this.flags.room && shape.kind === "short",
+      trial: this.flags.room !== null,
+    });
+    return level.current.center;
+  }
+
+  /** The Graine-Lumière standing on its dais at `at`. */
+  private createSeed(at: { x: number; y: number }): void {
+    this.lightSeed = this.physics.add
+      .staticSprite(at.x, at.y - 18, "light-seed")
+      .play("light-seed-pulse");
+    (this.lightSeed.body as Phaser.Physics.Arcade.StaticBody).setSize(22, 14).setOffset(5, 32);
+    this.lightSeed.setDepth(this.lightSeed.y + 18);
+  }
+
+  /** The Cœur's champion is purified: the Graine shines again and can be hurt. */
+  private openGraine(): void {
+    this.graine = "open";
+    this.lightSeed?.clearTint().setAlpha(1);
+    this.seedLight?.setVisible(true);
+    this.seedGlow?.setVisible(true);
+    this.pollen?.start();
+  }
+
+  /** Scales the Graine's light and glow from 0 (just freed) to 1 (full radiance, roots regrown). */
+  private setGraineLight(progress: number): void {
+    const t = Phaser.Math.Clamp(progress, 0, 1);
+    const pulse = Math.sin(this.time.now * 0.006) * 0.1;
+    if (this.seedLight) {
+      this.tweens.killTweensOf(this.seedLight);
+      this.seedLight
+        .setRadius(Phaser.Math.Linear(80, 480, t))
+        .setIntensity(Math.max(0.2, Phaser.Math.Linear(0.35, 2.5, t) + pulse));
+    }
+    if (this.seedGlow) {
+      this.tweens.killTweensOf(this.seedGlow);
+      this.seedGlow.radius = Phaser.Math.Linear(12, 68, t);
+      this.seedGlow.intensity = Phaser.Math.Linear(0.1, 0.65, t);
+    }
+    if (!this.webgl) this.lightSeed?.setAlpha(Phaser.Math.Linear(0.65, 1, t));
+  }
+
+  /** Full light burst: every remaining monster blooms into a flower and active enemy shots vanish. */
+  private banishEnemies(): void {
+    const seed = this.lightSeed;
+    if (seed) {
+      this.flash(seed.x, seed.y, 0xfff4b0, 420, 3, 1200);
+      this.fx.leaves.explode(45, seed.x, seed.y);
+      this.fx.sparks.explode(24, seed.x, seed.y);
+    }
+    for (const o of this.shots.getChildren()) {
+      const s = o as Phaser.Physics.Arcade.Sprite;
+      if (s.active) this.popShot(s);
+    }
+    for (const e of this.faille.enemies()) {
+      const fx = this.add
+        .sprite(e.x, e.y + 2, "purify")
+        .setDepth(e.depth)
+        .play("purify");
+      fx.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
+        lit(fx);
+        fx.setDepth(fx.y + 10);
+        this.flowers.push(fx);
+      });
+      this.fx.leaves.explode(14, e.x, e.y);
+      this.fx.sparks.explode(8, e.x, e.y);
+      e.destroy();
+    }
   }
 
   private pickTerritory(data: GameData): TerritoryId {
     const asked = data.territory ?? this.flags.territory;
-    if (asked && (this.flags.admin || isUnlocked(this.save, asked))) return asked;
+    if (asked && (import.meta.env.DEV || isUnlocked(this.save, asked))) return asked;
     // the first territory not yet freed
     return (
       TERRITORY_ORDER.find((t) => !this.save.liberated.includes(t) && isUnlocked(this.save, t)) ??
@@ -289,9 +379,12 @@ export class GameScene extends Phaser.Scene {
 
   private resetState(): void {
     this.trap = null;
+    this.level = null;
+    this.lightSeed = null;
+    this.pollen = null;
     this.rising = 0;
     this.zones = [];
-    this.defences = [];
+    this.graine = "open";
     this.flowers = [];
     this.husks = [];
     this.flashes = [];
@@ -306,21 +399,12 @@ export class GameScene extends Phaser.Scene {
     this.nextStep = 0;
     this.hp = PLAYER_MAX;
     this.seedHp = SEED_MAX;
-    this.wave = 0;
-    this.spec = null;
-    this.spawnQueue = [];
-    this.nextSpawn = 0;
-    this.betweenWaves = false;
-    this.choosing = false;
     this.over = false;
     this.ending = false;
     this.overAt = 0;
     this.loot = { seve: 0, eclat: 0, rosee: 0, rayon: 0, brise: 0 };
-    this.tools = [];
-    this.toolReady = new Map();
-    this.toolPage = 0;
+    this.shotCount = 0;
     this.assault = 0;
-    this.order = "suis";
     this.seedLight = this.seedGlow = this.playerLight = null;
     this.grade = null;
     this.gameOverGrade = null;
@@ -348,17 +432,25 @@ export class GameScene extends Phaser.Scene {
       get player() {
         return g().player;
       },
+      get graine() {
+        return g().graine;
+      },
       get lightSeed() {
         return g().lightSeed;
       },
+      objective: () => this.objective(),
       get webgl() {
         return g().webgl;
       },
       get wave() {
-        return g().wave;
+        return g().run.encounter;
       },
+      get firstWave() {
+        return g().run.firstWave;
+      },
+      where: () => this.run.where(),
       get trapLevel() {
-        return trapLevel(g().wave);
+        return g().run.trapLevel;
       },
       get reduceEffects() {
         return g().flags.reduce;
@@ -367,13 +459,10 @@ export class GameScene extends Phaser.Scene {
         return g().hp / PLAYER_MAX;
       },
       get seedLife() {
-        return g().seedHp / SEED_MAX;
+        return g().graine === "open" ? g().seedHp / SEED_MAX : 1;
       },
       get hud() {
         return g().hud;
-      },
-      get order() {
-        return g().order;
       },
       get zones() {
         return g().zones;
@@ -382,14 +471,9 @@ export class GameScene extends Phaser.Scene {
       companions: () => this.team.getChildren().filter((c) => c.active) as Companion[],
       hasCompanion: (id) =>
         this.team.getChildren().some((c) => (c as Companion).def.id === id && c.active),
-      defences: () => {
-        this.defences = this.defences.filter((d) => d.alive);
-        return this.defences;
-      },
-      addDefence: (d) => void this.defences.push(d),
       addEnemy: (kind, x, y, opts) => this.addEnemy(kind, x, y, opts?.elite ?? false, opts?.rise),
-      spawnEnemy: (kind) => this.spawn(kind),
-      spawnPoint: () => this.spawnPoint(),
+      spawnEnemy: (kind) => this.spawn(kind, this.run.area, rollElite(this.run.spec, kind)),
+      spawnPoint: () => this.spawnPoint(this.run.area),
       hitEnemy: (e, dmg, dir) => this.hitEnemy(e, dmg, dir),
       hurtPlayer: (dmg, from) => this.hurtPlayer(dmg, from),
       healPlayer: (n) => {
@@ -397,11 +481,12 @@ export class GameScene extends Phaser.Scene {
       },
       damageSeed: (dmg) => this.damageSeed(dmg),
       healSeed: (n) => {
+        if (this.graine !== "open") return;
         this.seedHp = Math.min(SEED_MAX, this.seedHp + n);
       },
       // these may be called every frame: the sound only marks the start of the effect
       shieldPlayer: (ms) => {
-        if (this.time.now >= this.shieldUntil) this.sfx("tool-bouclier");
+        if (this.time.now >= this.shieldUntil) this.sfx("methis-shield");
         this.shieldUntil = Math.max(this.shieldUntil, this.time.now + ms);
       },
       slowPlayer: (mult, ms) => {
@@ -446,7 +531,6 @@ export class GameScene extends Phaser.Scene {
       screenFlash: (c, a, ms) => this.screenFlash(c, a, ms),
       shake: (ms, i) => this.cameras.main.shake(ms, i),
       glowFor: (obj, c, r, i) => void this.glowFor(obj, c, r, i),
-      aimPoint: () => this.aimWorld.clone(),
       sfx: (key, opts) => this.sfx(key, opts),
     };
   }
@@ -518,9 +602,11 @@ export class GameScene extends Phaser.Scene {
       ),
     };
     // golden pollen orbiting the Graine-Lumière
-    const s = this.arena.seedPos;
-    this.add
+    const s = this.lightSeed && this.arena.seedPos;
+    if (!s) return;
+    this.pollen = this.add
       .particles(s.x, s.y - 26, "fx", {
+        emitting: this.graine === "open",
         frame: [FX.dot, FX.twinkle],
         emitZone: {
           type: "random",
@@ -537,25 +623,23 @@ export class GameScene extends Phaser.Scene {
   }
 
   private createColliders(): void {
-    const solids = this.arena.solids;
     const P = this.physics.add;
-    P.collider(this.player, solids);
-    P.collider(this.player, this.lightSeed);
-    P.collider(this.enemies, solids, (e) => {
-      (e as Enemy).bumpedAt = this.time.now;
-    });
+    // a level's root gates block like walls while a fight lasts
+    const walls = [this.arena.solids, ...(this.level ? [this.level.doors.solids] : [])];
+    for (const solids of walls) {
+      P.collider(this.player, solids);
+      P.collider(this.enemies, solids, (e) => {
+        (e as Enemy).bumpedAt = this.time.now;
+      });
+      P.collider(this.team, solids);
+      P.overlap(this.seeds, solids, (s) => this.impact(s as Phaser.Physics.Arcade.Sprite));
+      P.overlap(this.shots, solids, (o) => this.popShot(o as Phaser.Physics.Arcade.Sprite));
+    }
     P.collider(this.enemies, this.enemies);
-    P.collider(this.team, solids);
-    P.overlap(this.seeds, solids, (s) => this.impact(s as Phaser.Physics.Arcade.Sprite));
-    P.overlap(this.shots, solids, (o) => this.popShot(o as Phaser.Physics.Arcade.Sprite));
     P.overlap(this.seeds, this.enemies, (s, e) =>
       this.onSeedHit(s as Phaser.Physics.Arcade.Sprite, e as Enemy),
     );
     P.overlap(this.player, this.enemies, (_p, e) => this.onEnemyTouchPlayer(e as Enemy));
-    P.overlap(this.lightSeed, this.enemies, (_s, e) => this.onEnemyTouchSeed(e as Enemy));
-    P.overlap(this.team, this.enemies, (c, e) => {
-      if ((e as Enemy).def.contact !== 0) (c as Companion).hurt(1, this.faille);
-    });
     P.overlap(this.player, this.pickups, (_p, k) =>
       this.collect(k as Phaser.Physics.Arcade.Sprite),
     );
@@ -564,29 +648,40 @@ export class GameScene extends Phaser.Scene {
       this.popShot(s);
       this.hurtPlayer((s.getData("damage") as number) ?? 1);
     });
-    P.overlap(this.lightSeed, this.shots, (_s, o) => {
-      const s = o as Phaser.Physics.Arcade.Sprite;
-      this.popShot(s);
-      this.damageSeed((s.getData("damage") as number) ?? 1);
-    });
-    P.overlap(this.team, this.shots, (c, o) => {
-      const s = o as Phaser.Physics.Arcade.Sprite;
-      this.popShot(s);
-      (c as Companion).hurt((s.getData("damage") as number) ?? 1, this.faille);
-    });
+    P.overlap(this.team, this.shots, (_c, o) => this.popShot(o as Phaser.Physics.Arcade.Sprite));
+    if (this.lightSeed) {
+      P.collider(this.player, this.lightSeed);
+      P.overlap(this.lightSeed, this.enemies, (_s, e) => this.onEnemyTouchSeed(e as Enemy));
+      P.overlap(this.lightSeed, this.shots, (_s, o) => {
+        const s = o as Phaser.Physics.Arcade.Sprite;
+        if (this.graine !== "open") return;
+        this.popShot(s);
+        this.damageSeed((s.getData("damage") as number) ?? 1);
+      });
+    }
+    // a level: the whole map, the walls and gates keep everyone in the rooms and corridors
     const f = this.arena.floor;
-    this.physics.world.setBounds(f.x, f.y - 14, f.width, f.height + 14);
+    if (this.level) this.physics.world.setBounds(0, 0, this.arena.width, this.arena.height);
+    else this.physics.world.setBounds(f.x, f.y - 14, f.width, f.height + 14);
   }
 
   private createLighting(): void {
     lit(this.player);
-    lit(this.lightSeed);
     if (!this.webgl) return;
-    const { x, y } = this.arena.seedPos;
+    this.playerLight = this.lights.addLight(0, 0, 150, 0xffe4f6, 0.75, 42);
+    for (let i = 0; i < 5; i++) {
+      const light = this.lights.addLight(0, 0, 80, 0xffffff, 0, 24);
+      light.setVisible(false);
+      this.flashes.push({ light });
+    }
+    const seed = this.lightSeed;
+    if (!seed) return;
+    lit(seed);
+    const { x, y } = this.arena.seedPos!;
     this.seedLight = this.lights.addLight(x, y - 10, 300, 0xffd27a, 1.3, 90);
     this.seedGlow = this.add
       .pointlight(x, y - 38, 0xffd23f, 22, 0.25, 0.1)
-      .setDepth(this.lightSeed.depth + 1);
+      .setDepth(seed.depth + 1);
     this.tweens.add({
       targets: this.seedLight,
       intensity: 1.6,
@@ -604,12 +699,9 @@ export class GameScene extends Phaser.Scene {
       repeat: -1,
       ease: "Sine.easeInOut",
     });
-    this.playerLight = this.lights.addLight(0, 0, 110, 0xff9bea, 0.55, 30);
-    for (let i = 0; i < 5; i++) {
-      const light = this.lights.addLight(0, 0, 80, 0xffffff, 0, 24);
-      light.setVisible(false);
-      this.flashes.push({ light });
-    }
+    // caged, its light is held
+    this.seedLight.setVisible(this.graine === "open");
+    this.seedGlow.setVisible(this.graine === "open");
   }
 
   private createCamera(): void {
@@ -619,7 +711,7 @@ export class GameScene extends Phaser.Scene {
     cam.startFollow(this.camTarget, true, 0.12, 0.12);
     this.grade = addCameraFx(cam, {
       bloom: { threshold: 0.78, blendAmount: this.tdef.camera?.bloom ?? 0.4 },
-      vignette: { radius: 0.95, strength: this.tdef.camera?.vignette ?? 0.35 },
+      vignette: { radius: 0.95, strength: this.tdef.camera?.vignette ?? 0.25 },
     });
     if (!this.webgl) return;
     // turned on at game over: the world loses its colour
@@ -628,17 +720,18 @@ export class GameScene extends Phaser.Scene {
     this.gameOverGrade.setActive(false);
   }
 
-  /**
-   * The territory's music, one intensity tier per stretch of waves: it starts on
-   * the tier of the coming wave once its files are loaded, and steps up as each
-   * wave begins. It fades out on a defeat, and on the liberation so the fanfare
-   * rings alone.
-   */
+  /** Follow the active fight or wave, even if it changes while the music loads. */
   private bindMusic(): void {
-    let wave = this.wave + 1;
+    let fight: RoomRole | undefined;
+    let wave = this.run.encounter + 1;
+    let ready = false;
     let ended = false;
     const play = () => {
-      if (ended) return;
+      if (!ready || ended) return;
+      if (this.level) {
+        const { key, crossfadeMs } = roomMusic(this.tid, fight);
+        return startMusic(this, key, crossfadeMs);
+      }
       const key = territoryMusic(this.tid, wave);
       if (key) startMusic(this, key);
       else stopMusic(this);
@@ -651,31 +744,38 @@ export class GameScene extends Phaser.Scene {
       wave = w;
       play();
     });
+    this.bus.on(FAILLE_EVENTS.ROOM, (room: { role: RoomRole }) => {
+      fight = room.role;
+      play();
+    });
+    this.bus.on(FAILLE_EVENTS.ROOM_CLEARED, () => {
+      fight = undefined;
+      play();
+    });
     this.bus.on(FAILLE_EVENTS.DEFEAT, end(2000));
     this.bus.on(FAILLE_EVENTS.LIBERATED, end(1500));
-    loadTerritoryMusic(this, this.tid, play);
+    loadTerritoryMusic(this, this.tid, () => {
+      ready = true;
+      play();
+    });
   }
 
   private createInput(): void {
     this.keys = createMoveKeys(this);
     const kb = this.input.keyboard!;
     const E = Phaser.Input.Keyboard.Events;
-    kb.on(E.KEY_DOWN + "TAB", () => this.leave());
     kb.on(E.KEY_DOWN + "R", () => this.over && this.scene.restart({ territory: this.tid }));
     kb.on(E.KEY_DOWN + "SPACE", () => this.unleashAssault());
-    kb.on(E.KEY_DOWN + "C", () => this.cycleOrder());
     kb.on(E.KEY_DOWN + "M", () => toggleMute(this));
-    kb.on(E.KEY_DOWN + "ENTER", () => this.choosing && this.choosePalier(true));
-    kb.on(E.KEY_DOWN + "ESC", () => this.choosing && this.choosePalier(false));
-    if (this.flags.admin) kb.on(E.KEY_DOWN + "N", () => this.skipWave());
-    TOOL_KEYS.forEach((name, i) => kb.on(E.KEY_DOWN + name, () => this.useTool(TOOL_ORDER[i]!)));
-    kb.addCapture(["TAB", "SPACE"]);
+    if (this.flags.admin) kb.on(E.KEY_DOWN + "N", () => this.run.skip());
+    kb.addCapture("SPACE");
     this.input.mouse?.disableContextMenu();
 
     this.touch = this.scene.get("Touch") as TouchScene;
     this.scene.bringToTop("Touch");
     const binding: TouchBinding = {
       swapLabel: tr("swapSanctuary"),
+      rightInset: SOUND_INSET,
       aim: true,
       onSwap: () => this.leave(),
       // a short grace period, so the thumb still on the sticks doesn't restart at once
@@ -683,10 +783,11 @@ export class GameScene extends Phaser.Scene {
         this.over &&
         this.time.now > this.overAt + 800 &&
         this.scene.restart({ territory: this.tid }),
-      buttons: () => this.touchButtons(),
+      buttons: () => [{ id: "assault", label: "★", ready: this.assault / ASSAULT_MAX, big: true }],
       ignore: (x, y) => this.hud.onButton(x, y),
-      onButton: (id) => this.onTouchButton(id),
+      onButton: () => this.unleashAssault(),
     };
+    this.touchBinding = binding;
     this.touch.bind(binding);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.touch.unbind(binding));
   }
@@ -793,71 +894,36 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------------------
-  // Waves
+  // The run: what the flow (WaveRun) asks of the scene
   // ---------------------------------------------------------------------------
 
-  private startWave(): void {
-    if (this.over) return;
-    this.wave++;
-    this.betweenWaves = false;
-    this.spec = this.tdef.waves(this.wave);
-    this.spawnQueue = [...this.spec.spawns];
-    this.nextSpawn = this.time.now + 300;
-    for (const c of this.faille.companions()) c.wave(this.faille);
-    const boss = this.spawnQueue.map((k) => ENEMIES[k]).find((d) => d.rank);
-    const line =
-      this.wave === WAVES_PER_TERRITORY
-        ? tr("lastWave")
-        : boss
-          ? `${boss.name} !`
-          : (this.spec.banner ?? "");
-    this.hud.showBanner(`${tr("wave", { wave: this.wave })}${line ? `\n${line}` : ""}`);
-    this.sfx("wave-start");
-    this.bus.emit(FAILLE_EVENTS.WAVE, this.wave);
-  }
-
-  private skipWave(): void {
-    if (this.over || this.choosing) return;
-    this.spawnQueue = [];
-    for (const e of this.faille.enemies()) e.destroy();
-  }
-
-  private waveCleared(): void {
-    this.betweenWaves = true;
-    this.bus.emit(FAILLE_EVENTS.CLEARED, this.wave);
-    if (this.wave >= WAVES_PER_TERRITORY) return this.liberate();
-    if (this.wave % PALIER_EVERY === 0) {
-      this.save.palier[this.tid] = Math.max(this.save.palier[this.tid] ?? 0, this.wave);
-      writeSave(this.save);
-      this.choosing = true;
-      this.sfx("palier");
-      this.hud.showChoice(
-        tr("palier", { wave: this.wave }),
-        [tr("palierGoOn"), tr("palierGoHome")],
-        (i) => this.choosePalier(i === 0),
-      );
-      return;
-    }
-    this.hud.showBanner(tr("waveCleared", { wave: this.wave }), 1500);
-    this.sfx("wave-cleared");
-    this.time.delayedCall(WAVE_PAUSE, () => this.startWave());
-  }
-
-  private choosePalier(goOn: boolean): void {
-    if (!this.choosing) return;
-    this.choosing = false;
-    this.hud.hideChoice();
-    this.sfx(goOn ? "ui-confirm" : "ui-click");
-    if (goOn) {
-      this.time.delayedCall(600, () => this.startWave());
-      return;
-    }
-    // safe at a palier: the whole loot comes home
-    this.ending = true;
-    this.bus.emit(FAILLE_EVENTS.LEFT, true);
-    this.bank(1);
-    this.cameras.main.fadeOut(500, 16, 0, 48);
-    this.time.delayedCall(520, () => this.scene.start("Sanctuary", { from: this.tid }));
+  private createRunHost(): RunHost {
+    const g = () => this;
+    return {
+      get faille() {
+        return g().faille;
+      },
+      get save() {
+        return g().save;
+      },
+      get tid() {
+        return g().tid;
+      },
+      get over() {
+        return g().over;
+      },
+      spawn: (kind, area, elite) => this.spawn(kind, area, elite),
+      rising: () => this.rising,
+      drop: (x, y, kind) => this.dropPickup(x, y, kind),
+      showCheckpoint: (text) => this.hud.showCheckpoint(text),
+      liberate: () => this.liberate(),
+      sfx: (key, opts) => this.sfx(key, opts),
+      holdCaptive: (id, x, y) => this.holdCaptive(id, x, y),
+      rescue: (id, x, y) => this.join(id, x, y),
+      openGraine: () => this.openGraine(),
+      setGraineLight: (progress) => this.setGraineLight(progress),
+      banishEnemies: () => this.banishEnemies(),
+    };
   }
 
   /** Last wave: the territory is freed and opens the next one. */
@@ -873,25 +939,24 @@ export class GameScene extends Phaser.Scene {
     this.sfx("liberation");
     const next = TERRITORY_ORDER[TERRITORY_ORDER.indexOf(this.tid) + 1];
     const unlocks = first && next ? TERRITORIES[next] : null;
-    const tools = unlocks?.tools.map((t) => TOOLS[t].name).join(", ");
     this.hud.showBanner(
-      `${tr("liberated", { name: this.meta.name })}${unlocks ? `\n${tr("unlocks", { name: unlocks.name, tools: tools ?? "" })}` : ""}`,
+      `${tr(`free.${this.tid}`)}${unlocks ? `\n${tr("unlocks", { name: unlocks.name })}` : ""}`,
       0,
     );
     this.time.delayedCall(5000, () => {
       this.cameras.main.fadeOut(600, 16, 0, 48);
       this.time.delayedCall(620, () =>
-        this.scene.start("Sanctuary", { from: this.tid, opened: unlocks?.id }),
+        this.scene.start("Sanctuary", { from: this.tid, restored: first }),
       );
     });
   }
 
-  /** TAB mid-run, or Leave the arena in the pause panel: running away keeps half the loot (between waves at a palier, all of it). */
+  /** Leaving mid-run keeps half the loot (between waves at a palier, all of it). */
   leave(): void {
     if (!this.over) {
-      // TAB during the liberation banner or the palier fade is not running away
-      if (!this.ending) this.bus.emit(FAILLE_EVENTS.LEFT, this.choosing);
-      this.bank(this.choosing ? 1 : 0.5);
+      const safe = this.run.atCheckpoint;
+      if (!this.ending) this.bus.emit(FAILLE_EVENTS.LEFT, safe);
+      this.bank(safe ? 1 : 0.5);
     }
     this.scene.start("Sanctuary", { from: this.tid });
   }
@@ -903,34 +968,41 @@ export class GameScene extends Phaser.Scene {
     writeSave(this.save);
   }
 
-  /** Open floor near the arena edges, away from Constantine. */
-  private spawnPoint(): Phaser.Math.Vector2 {
-    const f = this.arena.floor;
+  /** Open floor near the edges of `f`, away from Constantine, with room for `def`'s body. */
+  private spawnPoint(f: Phaser.Geom.Rectangle, def?: EnemyDef): Phaser.Math.Vector2 {
+    const scale = def?.scale ?? 1;
+    const halfW = def ? Math.ceil((def.body[0] * scale) / 2) : 10;
+    const feet = def ? Math.ceil(def.shadow[1] * scale) : 12;
+    const padX = Math.max(24, halfW + 8);
+    const padTop = 24;
+    const padBottom = Math.max(20, feet + 6);
+    const minX = f.left + padX;
+    const maxX = Math.max(minX, f.right - padX);
+    const minY = f.top + padTop;
+    const maxY = Math.max(minY, f.bottom - padBottom);
+    const open = (x: number, y: number): boolean =>
+      this.arena.isOpen(x, y + feet) &&
+      this.arena.isOpen(x - halfW, y + feet) &&
+      this.arena.isOpen(x + halfW, y + feet);
     const p = new Phaser.Math.Vector2();
     for (let i = 0; i < 40; i++) {
       const side = Phaser.Math.Between(0, 3);
-      p.x =
-        side === 0
-          ? f.left + 20
-          : side === 1
-            ? f.right - 20
-            : Phaser.Math.Between(f.left + 24, f.right - 24);
-      p.y =
-        side === 2
-          ? f.top + 24
-          : side === 3
-            ? f.bottom - 20
-            : Phaser.Math.Between(f.top + 24, f.bottom - 24);
+      p.x = side === 0 ? minX : side === 1 ? maxX : Phaser.Math.Between(minX, maxX);
+      p.y = side === 2 ? minY : side === 3 ? maxY : Phaser.Math.Between(minY, maxY);
       const far = Phaser.Math.Distance.Between(p.x, p.y, this.player.x, this.player.y) > 100;
-      if (far && this.arena.isOpen(p.x, p.y + 12)) return p;
+      if (far && open(p.x, p.y)) return p;
     }
-    return p.set(f.centerX, f.top + 24);
+    for (let i = 0; i < 20; i++) {
+      p.set(Phaser.Math.Between(minX, maxX), Phaser.Math.Between(minY, maxY));
+      if (open(p.x, p.y)) return p;
+    }
+    return p.set(f.centerX, minY);
   }
 
-  /** A fissure bubbles up first, then the enemy rises out of it. */
-  private spawn(kind: EnemyKind): void {
-    const at = this.spawnPoint();
+  /** A fissure bubbles up first, then the enemy rises out of it, inside `area`. */
+  private spawn(kind: EnemyKind, area: Phaser.Geom.Rectangle, elite: boolean): void {
     const def = ENEMIES[kind];
+    const at = this.spawnPoint(area, def);
     const big = Boolean(def.rank);
     const feet = at.y + def.shadow[1];
     const hole = lit(
@@ -940,11 +1012,10 @@ export class GameScene extends Phaser.Scene {
     this.fx.drops.explode(6, at.x, feet);
     this.sfx(big ? "boss-arrival" : "spawn-fissure", { at });
     if (big) this.telegraph({ x: at.x, y: feet, r: 30 }, 1000, 0xf050f8);
-    const elite = Math.random() < (this.spec?.elite ?? 0) && !big;
     this.rising++;
     this.time.delayedCall(big ? 1000 : 550, () => {
       this.rising--;
-      if (this.over) return;
+      if (this.over || this.ending) return;
       this.fx.puffs.explode(big ? 12 : 5, at.x, feet - 4);
       this.flash(at.x, feet, 0x8f80ff, big ? 140 : 70, 1.2, 400);
       if (big) this.cameras.main.shake(300, 0.006);
@@ -961,7 +1032,7 @@ export class GameScene extends Phaser.Scene {
 
   private addEnemy(kind: EnemyKind, x: number, y: number, elite: boolean, rise = false): Enemy {
     const def = ENEMIES[kind];
-    const reinforced = this.spec?.reinforced ?? false;
+    const reinforced = this.run.spec?.reinforced ?? false;
     const t = TERRITORY_ORDER.indexOf(this.tid);
     const hpScale =
       (1 + TERRITORY_HP * t) *
@@ -973,6 +1044,7 @@ export class GameScene extends Phaser.Scene {
     e.reinforced = reinforced;
     this.enemies.add(e);
     e.setup();
+    (e.body as Phaser.Physics.Arcade.Body).setBoundsRectangle(this.run.area);
     this.shadows.add(e, def.shadow[0] * (def.scale ?? 1), def.shadow[1] * (def.scale ?? 1));
     lit(e);
     if (this.webgl && def.light) {
@@ -1002,10 +1074,9 @@ export class GameScene extends Phaser.Scene {
     this.hud.showFiche(def.name, def.fiche, def.texture);
   }
 
-  private addCompanion(id: Companion["def"]["id"]): Companion {
+  private addCompanion(id: CompanionId): Companion {
     const def = COMPANIONS[id];
-    const n = this.team.getLength();
-    const c = new Companion(this, this.player.x + 20 - n * 12, this.player.y + 14, def, n);
+    const c = new Companion(this, this.player.x + 20, this.player.y + 14, def);
     this.team.add(c);
     this.shadows.add(c, def.shadow[0], def.shadow[1]);
     lit(c);
@@ -1025,39 +1096,23 @@ export class GameScene extends Phaser.Scene {
 
   override update(time: number, delta: number): void {
     this.arena.update(time, delta);
-    this.shadows.update(this.arena.seedPos);
+    // shadows lean away from the Graine where it shines: its room, open
+    const shining = this.graine === "open" && (!this.level || this.level.current.role === "coeur");
+    this.shadows.update(shining ? this.arena.seedPos : undefined);
     this.updateGlows();
     if (this.over) return;
     this.updateZones(time);
     this.updatePlayer(time);
     this.updateEnemies(time, delta);
-    for (const c of this.faille.companions()) c.tick(this.faille, time, delta);
-    for (const id of this.tools) TOOLS[id].update?.(this.faille, time, delta);
-    this.trap?.update(time, delta);
+    const guardSeed = this.level
+      ? this.level.current.role === "coeur"
+      : !!this.run.spec?.spawns.some((kind) => ENEMIES[kind].rank);
+    for (const c of this.faille.companions()) c.tick(this.faille, time, delta, guardSeed);
+    if (this.run.trapActive) this.trap?.update(time, delta);
     this.updateShots(time);
     this.updatePickups();
     this.drawBars();
-
-    if (this.spawnQueue.length && time > this.nextSpawn) {
-      this.spawn(this.spawnQueue.shift()!);
-      this.nextSpawn = time + Math.max(450, 1300 - this.wave * 35);
-    }
-    if (
-      !this.betweenWaves &&
-      this.wave > 0 &&
-      !this.spawnQueue.length &&
-      !this.rising &&
-      this.faille.enemies().every((e) => e.def.hazard)
-    ) {
-      for (const e of this.faille.enemies()) this.dismissHazard(e);
-      this.waveCleared();
-    }
-  }
-
-  /** The wave is won: an arena hazard vanishes in a puff, leaving nothing behind. */
-  private dismissHazard(e: Enemy): void {
-    this.fx.puffs.explode(12, e.x, e.y + 10);
-    e.destroy();
+    this.run.update(time, delta);
   }
 
   private hudState(): HudState {
@@ -1065,11 +1120,12 @@ export class GameScene extends Phaser.Scene {
     const boss = this.faille.enemies().find((e) => e.def.rank && !e.def.hazard);
     return {
       territory: this.meta.name,
-      wave: this.wave,
-      waves: WAVES_PER_TERRITORY,
+      label: this.run.label,
+      countdown: this.run.countdown ?? null,
+      minimap: this.run.minimap(),
       hp: this.hp,
       hpMax: PLAYER_MAX,
-      seedHp: this.seedHp,
+      seedHp: this.graine === "open" ? this.seedHp : null,
       seedMax: SEED_MAX,
       loot: this.loot,
       buffs: [
@@ -1079,23 +1135,10 @@ export class GameScene extends Phaser.Scene {
         now < this.invertUntil ? tr("buffInverted") : "",
         ...this.statuses.values(),
       ].filter(Boolean),
-      tools: TOOL_ORDER.map((id, i) => ({
-        id,
-        key: i + 1,
-        name: TOOLS[id].name,
-        locked: !this.tools.includes(id),
-        ready: this.toolCharge(id),
-      })),
       assault: this.assault / ASSAULT_MAX,
-      order: this.team.getLength() ? tr(ORDER_LABEL[this.order]) : null,
       boss: boss ? { name: boss.def.name, hp: boss.hp, hpMax: boss.hpMax } : null,
       touch: this.touch.active,
     };
-  }
-
-  private toolCharge(id: ToolId): number {
-    const ready = this.toolReady.get(id) ?? 0;
-    return Phaser.Math.Clamp(1 - (ready - this.time.now) / TOOLS[id].cooldown, 0, 1);
   }
 
   private updateZones(time: number): void {
@@ -1138,11 +1181,12 @@ export class GameScene extends Phaser.Scene {
       }
     }
     for (const s of this.slows) slow = Math.min(slow, s.mult);
-    for (const c of this.faille.companions())
-      for (const z of this.zones)
-        if (z.burn && this.inZone(z, c.x, c.y + 8)) c.hurt(z.burn, this.faille);
 
-    const speed = PLAYER_SPEED * slow * (time < this.briseUntil ? 1.5 : 1);
+    const speed =
+      PLAYER_SPEED *
+      slow *
+      (time < this.briseUntil ? 1.5 : 1) *
+      (this.faille.hasCompanion("ondine") ? 1.15 : 1);
     const want = move.clone().scale(speed).add(this.push);
     const body = p.body as Phaser.Physics.Arcade.Body;
     // on oil, Constantine keeps sliding and turns slowly
@@ -1156,14 +1200,12 @@ export class GameScene extends Phaser.Scene {
       // twin-stick: Constantine faces the aim stick and fires once it is pushed far enough
       aim = this.touch.aim.clone().scale(TOUCH_AIM_REACH);
       trigger = this.touch.firing;
-      this.aimWorld.set(p.x + aim.x, p.y + aim.y);
     } else {
       // Aim in world space every frame: the camera moves even when the mouse doesn't
       const pointer = this.input.activePointer;
       this.cameras.main.getWorldPoint(pointer.x, pointer.y, this.aimWorld);
       aim = new Phaser.Math.Vector2(this.aimWorld.x - p.x, this.aimWorld.y - (p.y + 2));
-      trigger =
-        pointer.leftButtonDown() && !this.choosing && !this.hud.onButton(pointer.x, pointer.y);
+      trigger = pointer.leftButtonDown() && !this.hud.onButton(pointer.x, pointer.y);
     }
     if (aim.lengthSq() > 4) this.aimDir.copy(aim).normalize();
     if (trigger && time > this.nextShot && aim.lengthSq() > 4) this.fire(this.aimDir, time);
@@ -1196,12 +1238,13 @@ export class GameScene extends Phaser.Scene {
 
   private fire(dir: Phaser.Math.Vector2, time: number): void {
     const p = this.player;
-    this.nextShot = time + 240;
+    this.nextShot = time + 240 / (this.faille.hasCompanion("sol") ? 1.15 : 1);
     this.shootingUntil = time + 320;
     const x = p.x + dir.x * 14;
     const y = p.y + 2 + dir.y * 14;
-    const rayon = time < this.rayonUntil;
-    this.launchSeed(x, y, dir, rayon);
+    const powered = this.faille.hasCompanion("tiede") && ++this.shotCount % 5 === 0;
+    const rayon = powered || time < this.rayonUntil;
+    this.launchSeed(x, y, dir, rayon, powered ? 2 : 1);
     this.sfx("shot", { rate: rayon ? 1.15 : 1 });
     const m = this.add
       .sprite(x, y, "muzzle")
@@ -1275,13 +1318,12 @@ export class GameScene extends Phaser.Scene {
 
   private updateEnemies(time: number, delta: number): void {
     const f = this.faille;
-    const defences = f.defences();
     for (const obj of this.enemies.getChildren()) {
       const e = obj as Enemy;
       if (!e.active) continue;
       const def = e.def;
       const handled = !e.frozen && def.update?.(e, f, time, delta) === true;
-      if (e.active && !handled) this.steer(e, time, defences);
+      if (e.active && !handled) this.steer(e, time);
       if (!e.active) continue;
       e.speedScale = 1;
       e.setDepth(e.y + e.displayHeight / 2);
@@ -1290,7 +1332,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Walk to the target, around pillars and crates, unless held or knocked back. */
-  private steer(e: Enemy, time: number, defences: Defence[]): void {
+  private steer(e: Enemy, time: number): void {
     const def = e.def;
     if (e.frozen) {
       e.setVelocity(0, 0);
@@ -1301,15 +1343,10 @@ export class GameScene extends Phaser.Scene {
     if (def.target === "player") {
       tx = this.player.x;
       ty = this.player.y + 6;
-    } else if (def.target === "defence" && defences.length) {
-      const d = defences.reduce((a, b) =>
-        Phaser.Math.Distance.BetweenPoints(a, e) < Phaser.Math.Distance.BetweenPoints(b, e) ? a : b,
-      );
-      tx = d.x;
-      ty = d.y;
     } else {
-      tx = this.lightSeed.x;
-      ty = this.lightSeed.y + 20;
+      const o = this.objective();
+      tx = o.x;
+      ty = o.y;
     }
     const to = new Phaser.Math.Vector2(tx - e.x, ty - e.y);
     // dazzled: wander off
@@ -1336,18 +1373,11 @@ export class GameScene extends Phaser.Scene {
       if (!s.active) continue;
       if (time - (s.getData("born") as number) > 900 || !b.contains(s.x, s.y)) this.impact(s);
     }
-    const defences = this.faille.defences();
     for (const obj of this.shots.getChildren()) {
       const s = obj as Phaser.Physics.Arcade.Sprite;
       if (!s.active) continue;
       const life = s.getData("life") as number | undefined;
       if (!b.contains(s.x, s.y) || (life && time - (s.getData("born") as number) > life)) {
-        this.popShot(s);
-        continue;
-      }
-      const hit = defences.find((d) => Phaser.Math.Distance.Between(d.x, d.y, s.x, s.y) < 12);
-      if (hit) {
-        hit.hurt((s.getData("damage") as number) ?? 1);
         this.popShot(s);
       }
     }
@@ -1376,50 +1406,24 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** Life bars over the companions' heads, and over elites. */
+  /** Companion special recharge and elite health. */
   private drawBars(): void {
     const g = this.bars.clear();
     const bar = (x: number, y: number, w: number, k: number, color: number) => {
       g.fillStyle(0x100030, 0.85).fillRect(x - w / 2 - 1, y - 1, w + 2, 4);
       g.fillStyle(color).fillRect(x - w / 2, y, w * k, 2);
     };
-    for (const c of this.faille.companions()) {
-      if (c.out) continue;
-      const y = c.y - c.displayHeight / 2 - 5;
-      bar(c.x, y, 18, c.hp / c.hpMax, 0x4fd16b);
-      // special recharge, a thin gold line under the life
-      g.fillStyle(0xffd23f, 0.9).fillRect(c.x - 9, y + 3, 18 * c.charge, 1);
-    }
+    for (const c of this.faille.companions())
+      bar(c.x, c.y - c.displayHeight / 2 - 5, 18, c.charge, 0xffd23f);
     for (const e of this.faille.enemies())
       if (e.elite) bar(e.x, e.y - e.displayHeight / 2 - 4, 16, e.hp / e.hpMax, 0xf050f8);
   }
 
   // ---------------------------------------------------------------------------
-  // Arms, team
+  // Team
   // ---------------------------------------------------------------------------
 
-  private useTool(id: ToolId): void {
-    if (this.over || !this.tools.includes(id)) return;
-    const now = this.time.now;
-    if (now < (this.toolReady.get(id) ?? 0)) return;
-    const def = TOOLS[id];
-    const point = this.aimWorld.clone();
-    if (!def.use(this.faille, point, this.aimDir.clone())) return;
-    this.toolReady.set(id, now + def.cooldown);
-    this.bus.emit(FAILLE_EVENTS.TOOL, id, point);
-  }
-
-  private cycleOrder(): void {
-    if (!this.team.getLength()) return;
-    this.order = ORDERS[(ORDERS.indexOf(this.order) + 1) % ORDERS.length]!;
-    this.hud.showBanner(tr("hudOrder", { order: tr(ORDER_LABEL[this.order]) }), 1000);
-    this.sfx("order");
-    // the first companion answers
-    const c = this.faille.companions()[0];
-    if (c) this.sfx(COMPANION_VOICE[c.def.id], { at: c, delay: 180 });
-  }
-
-  /** Assaut d'équipe: every companion's special at once, and Constantine strikes with them. */
+  /** Assaut d'équipe: Constantine strikes alongside the companion's special. */
   private unleashAssault(): void {
     if (this.over || this.assault < ASSAULT_MAX) return;
     this.assault = 0;
@@ -1436,31 +1440,6 @@ export class GameScene extends Phaser.Scene {
     this.fx.leaves.explode(30, p.x, p.y);
     this.hud.showBanner(tr("assault"), 1200);
     this.sfx("assault");
-  }
-
-  private touchButtons(): TouchButton[] {
-    const open = TOOL_ORDER.filter((id) => this.tools.includes(id));
-    // the scenario shows four arms at a time on a phone; a page button swaps them
-    const pages = Math.max(1, Math.ceil(open.length / 4));
-    this.toolPage %= pages;
-    const shown = open.slice(this.toolPage * 4, this.toolPage * 4 + 4);
-    const buttons: TouchButton[] = shown.map((id) => ({
-      id,
-      icon: `tool-${id}`,
-      ready: this.toolCharge(id),
-    }));
-    if (pages > 1) buttons.push({ id: "page", label: "⋯", ready: 1 });
-    if (this.team.getLength()) buttons.push({ id: "order", label: "C", ready: 1 });
-    buttons.push({ id: "assault", label: "★", ready: this.assault / ASSAULT_MAX, big: true });
-    return buttons;
-  }
-
-  private onTouchButton(id: string): void {
-    if (id === "page") this.toolPage++;
-    else if (id === "order") this.cycleOrder();
-    else if (id === "assault") this.unleashAssault();
-    else if (this.choosing) this.choosePalier(true);
-    else this.useTool(id as ToolId);
   }
 
   // ---------------------------------------------------------------------------
@@ -1557,22 +1536,50 @@ export class GameScene extends Phaser.Scene {
     if (Math.random() < 0.12)
       drops.push(Phaser.Utils.Array.GetRandom(["rosee", "rayon", "brise"] as PickupKind[]));
     for (const kind of drops) this.dropPickup(e.x, e.y + 6, kind);
-    if (def.rank === "champion") this.befriend(e);
+    // a level's companion is rescued from its Prison instead (RoomRun)
+    if (def.rank === "champion" && !this.level) this.befriend(e);
     e.destroy();
   }
 
-  /** The champion of wave 2, purified by Mère Nature, becomes a companion. */
+  /** WaveRun: the champion of wave 2, purified by Mère Nature, becomes a companion. */
   private befriend(e: Enemy): void {
     const id = this.meta.companion;
-    const name = COMPANIONS[id].name;
+    if (!this.save.companions.includes(id)) {
+      const name = COMPANIONS[id].name;
+      this.hud.showBanner(`Mère Nature purifie ${e.def.name}...\nIl devient ${name} !`, 3200);
+    }
+    this.join(id, e.x, e.y);
+  }
+
+  /** The Prison's captive, standing still in its cage until freed. */
+  private holdCaptive(id: CompanionId, x: number, y: number): Phaser.GameObjects.Sprite {
+    const def = COMPANIONS[id];
+    const s = lit(this.add.sprite(x, y, def.texture).play(def.idle));
+    s.setDepth(y + def.shadow[1]);
+    this.shadows.add(s, def.shadow[0], def.shadow[1]);
+    return s;
+  }
+
+  /** The first rescue joins immediately. Later rescues never replace the Sanctuary pick. */
+  private join(id: CompanionId, x: number, y: number): void {
     if (!this.save.companions.includes(id)) {
       this.save.companions.push(id);
       writeSave(this.save);
+      this.touch.unbind(this.touchBinding);
+      this.scene.pause();
+      const name = COMPANIONS[id].name.split(",")[0]!;
+      this.hud.showRescue(name, tr(`rescue.${id}`), () => {
+        this.touch.bind(this.touchBinding);
+        this.scene.resume();
+      });
     }
-    if (this.faille.hasCompanion(id)) return;
-    this.hud.showBanner(`Mère Nature purifie ${e.def.name}...\nIl devient ${name} !`, 3200);
+    if (this.team.getLength()) {
+      this.fx.leaves.explode(30, x, y);
+      this.sfx("companion-join");
+      return;
+    }
     const c = this.addCompanion(id);
-    c.setPosition(e.x, e.y).setScale(0.2).setAlpha(0);
+    c.setPosition(x, y).setScale(0.2).setAlpha(0);
     this.tweens.add({
       targets: c,
       scale: 1,
@@ -1584,8 +1591,8 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(500, () => {
       this.sfx("companion-join");
       this.sfx(COMPANION_VOICE[id], { at: c, delay: 900 });
-      this.fx.leaves.explode(30, e.x, e.y);
-      this.flash(e.x, e.y, 0xfff4b0, 220, 2.6, 1200);
+      this.fx.leaves.explode(30, x, y);
+      this.flash(x, y, 0xfff4b0, 220, 2.6, 1200);
     });
   }
 
@@ -1595,7 +1602,16 @@ export class GameScene extends Phaser.Scene {
     if (dmg > 0) this.hurtPlayer(dmg, e);
   }
 
+  /** The Graine's feet when it is open, else Constantine's. */
+  private objective(): Phaser.Math.Vector2 {
+    const seed = this.lightSeed;
+    return this.graine === "open" && seed
+      ? new Phaser.Math.Vector2(seed.x, seed.y + 20)
+      : new Phaser.Math.Vector2(this.player.x, this.player.y + 6);
+  }
+
   private onEnemyTouchSeed(e: Enemy): void {
+    if (this.graine !== "open") return;
     if (e.def.onTouchSeed?.(e, this.faille)) return;
     if (this.time.now < e.nextBite) return;
     e.nextBite = this.time.now + 1000;
@@ -1638,14 +1654,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   private damageSeed(dmg: number): void {
-    if (this.over) return;
+    if (this.over || this.graine !== "open") return;
     this.seedHp = Math.max(0, this.seedHp - dmg);
     this.sfx("seed-hit");
     if (this.seedHp > 0 && this.seedHp <= SEED_LOW) this.sfx("seed-low");
-    this.lightSeed.setTint(0xff3e68);
+    this.lightSeed?.setTint(0xff3e68);
     this.seedLight?.setColor(0xff5070);
     this.time.delayedCall(90, () => {
-      this.lightSeed.clearTint();
+      this.lightSeed?.clearTint();
       this.seedLight?.setColor(0xffd27a);
     });
     if (this.seedHp === 0) this.gameOver("seed");
@@ -1667,9 +1683,11 @@ export class GameScene extends Phaser.Scene {
       this.tweens.killTweensOf(this.seedLight);
       this.tweens.add({ targets: this.seedLight, intensity: 0.3, duration: 1200 });
     }
-    const palier = this.save.palier[this.tid] ?? 0;
+    const key = this.touch.active ? tr("tapScreen") : "R";
     this.hud.showBanner(
-      tr("gameOver", { msg, key: this.touch.active ? tr("tapScreen") : "R", wave: palier + 1 }),
+      this.level
+        ? tr("levelOver", { msg, key })
+        : tr("gameOver", { msg, key, wave: this.run.firstWave }),
       0,
     );
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.anims.resumeAll());

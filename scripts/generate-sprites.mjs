@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { constantineSheet } from "./sprites/characters.mjs";
 import {
   crosshair,
+  lanceIcon,
   muzzle,
   oilShot,
   pickup,
@@ -49,8 +50,7 @@ import {
   tree,
   windmill,
 } from "./sprites/village.mjs";
-import { tile, TILES, villageWallsSheet, wallsSheet } from "./sprites/tiles.mjs";
-import { arrosoirIcon, lanceIcon } from "./sprites/tools.mjs";
+import { doorsSheet, tile, TILES, villageWallsSheet, wallsSheet } from "./sprites/tiles.mjs";
 import { SHEETS as BRUMES } from "./sprites/brumes.mjs";
 import { SHEETS as CENDRES } from "./sprites/cendres.mjs";
 import { SHEETS as GOUDRON } from "./sprites/goudron.mjs";
@@ -111,6 +111,8 @@ const SHEETS = {
   tiles: {
     tiles: { img: sheet(TILES.map(tile), 8), frame: [32, 32], normal: "tile" },
     walls: { img: wallsSheet(), frame: [32, 32], normal: "sprite" },
+    // root gates closing a level's doors during a fight
+    doors: { img: doorsSheet(), frame: [32, 64], normal: "sprite" },
     village: { img: villageWallsSheet(), frame: [32, 32], normal: "sprite" },
     // paths, cobbles and tilled soil, autotiled over the grass
     ground: { img: sheet(groundFrames(), 20), frame: [32, 32], normal: "overlay" },
@@ -156,7 +158,6 @@ const SHEETS = {
   ),
   tools: {
     "tool-lance": { img: lanceIcon(), frame: [16, 16] },
-    "tool-arrosoir": { img: arrosoirIcon(), frame: [16, 16] },
   },
 };
 

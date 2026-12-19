@@ -1,6 +1,7 @@
+import type { RoomRole } from "../faille/level/generate";
 import type { DefeatCause } from "../faille/types";
-import type { TerritoryId } from "../territories";
-import { level } from "./events";
+import type { CompanionId, TerritoryId } from "../territories";
+import { level, roomLevel, type Level } from "./events";
 import { countBucket, minutesBucket, type Attempts, type PlayClock } from "./session";
 import type { Sink } from "./sink";
 
@@ -31,12 +32,26 @@ export class RunTracker {
     this.sink("wave_cleared", { level: l, attempts: countBucket(this.attempts.clear(l)) });
   }
 
-  defeat(t: TerritoryId, wave: number, cause: DefeatCause): void {
-    this.sink("defeat", { level: level(t, wave), cause });
+  roomStart(t: TerritoryId, room: { role: RoomRole; depth: number }): void {
+    const l = roomLevel(t, room.role, room.depth);
+    this.sink("room_start", { level: l, attempt: countBucket(this.attempts.start(l)) });
   }
 
-  left(t: TerritoryId, wave: number, safe: boolean): void {
-    this.sink("territory_left", { level: level(t, wave), safe });
+  roomCleared(t: TerritoryId, room: { role: RoomRole; depth: number }): void {
+    const l = roomLevel(t, room.role, room.depth);
+    this.sink("room_cleared", { level: l, attempts: countBucket(this.attempts.clear(l)) });
+  }
+
+  prisonEnd(companion: CompanionId, rescued: boolean): void {
+    this.sink("prison_end", { companion, rescued });
+  }
+
+  defeat(where: Level, cause: DefeatCause): void {
+    this.sink("defeat", { level: where, cause });
+  }
+
+  left(where: Level, safe: boolean): void {
+    this.sink("territory_left", { level: where, safe });
   }
 
   liberated(t: TerritoryId): void {

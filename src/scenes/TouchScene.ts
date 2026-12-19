@@ -16,15 +16,13 @@ const STICK = {
 const BUTTON = { w: 74, h: 18, margin: 6 };
 const SWAP_SLOT = 0;
 const FULL_SLOT = 1;
-// Arm buttons: a column at the right edge under those, at least a finger wide on a phone
+// Action buttons: a column at the right edge, at least a finger wide on a phone
 const ARM = { r: 12, big: 15, gap: 4, top: 32, margin: 8 };
 
-/** A round button on the right edge (an arm, the Assaut d'équipe...). */
+/** A round button on the right edge. */
 export interface TouchButton {
   id: string;
-  /** Texture drawn inside, or a short label. */
-  icon?: string;
-  label?: string;
+  label: string;
   /** Recharge 0..1: the ring fills up, the button lights at 1. */
   ready: number;
   big?: boolean;
@@ -32,6 +30,8 @@ export interface TouchButton {
 
 export interface TouchBinding {
   swapLabel: string;
+  /** Space reserved for the HUD at the right end of the top row. */
+  rightInset?: number;
   /** Show the aim stick. Without it, a thumb anywhere moves Constantine. */
   aim: boolean;
   onSwap: () => void;
@@ -87,7 +87,6 @@ export class TouchScene extends Phaser.Scene {
   private gfx!: Phaser.GameObjects.Graphics;
   private swapText!: Label;
   private fullText!: Label;
-  private buttonIcons: Phaser.GameObjects.Image[] = [];
   private buttonLabels: Label[] = [];
   private readonly moveOut = new Phaser.Math.Vector2();
   private readonly aimOut = new Phaser.Math.Vector2();
@@ -134,7 +133,6 @@ export class TouchScene extends Phaser.Scene {
     this.moveStick = new Stick();
     this.aimStick = new Stick();
     this.gfx = this.add.graphics();
-    this.buttonIcons = [];
     this.buttonLabels = [];
     this.swapText = addLabel(this, 0, 0, this.binding?.swapLabel ?? "").setOrigin(0.5);
     this.fullText = addLabel(this, 0, 0, "").setOrigin(0.5);
@@ -155,7 +153,7 @@ export class TouchScene extends Phaser.Scene {
 
   private buttonRect(slot: number): Phaser.Geom.Rectangle {
     return new Phaser.Geom.Rectangle(
-      this.scale.width - (BUTTON.margin + BUTTON.w) * (slot + 1),
+      this.scale.width - (this.binding?.rightInset ?? 0) - (BUTTON.margin + BUTTON.w) * (slot + 1),
       BUTTON.margin,
       BUTTON.w,
       BUTTON.h,
@@ -194,7 +192,7 @@ export class TouchScene extends Phaser.Scene {
     if (!stick.held) stick.grab(p);
   }
 
-  /** Centres of the arm buttons, top to bottom along the right edge, above the aim stick. */
+  /** Centres of the buttons, top to bottom along the right edge, above the aim stick. */
   private buttonLayout(): [TouchButton, number, number][] {
     const list = (this.usingTouch && this.binding?.buttons?.()) || [];
     let y = ARM.top;
@@ -237,7 +235,7 @@ export class TouchScene extends Phaser.Scene {
     this.swapText.setVisible(show);
     this.fullText.setVisible(full);
     if (!show) {
-      for (const o of [...this.buttonIcons, ...this.buttonLabels]) o.setVisible(false);
+      for (const o of this.buttonLabels) o.setVisible(false);
       return;
     }
 
@@ -256,36 +254,27 @@ export class TouchScene extends Phaser.Scene {
 
   private drawButtons(g: Phaser.GameObjects.Graphics): void {
     const laid = this.buttonLayout();
-    while (this.buttonIcons.length < laid.length) {
-      this.buttonIcons.push(this.add.image(0, 0, "tool-lance"));
+    while (this.buttonLabels.length < laid.length) {
       this.buttonLabels.push(addLabel(this, 0, 0, "").setOrigin(0.5));
     }
-    this.buttonIcons.forEach((img, i) => {
+    this.buttonLabels.forEach((label, i) => {
       const at = laid[i];
-      const label = this.buttonLabels[i]!;
-      img.setVisible(Boolean(at?.[0].icon));
-      label.setVisible(Boolean(at?.[0].label));
+      label.setVisible(Boolean(at));
       if (!at) return;
       const [b, x, y] = at;
       const r = b.big ? ARM.big : ARM.r;
       const ready = b.ready >= 1;
       g.fillStyle(0x100030, 0.6).fillCircle(x, y, r);
       g.lineStyle(2, 0x5e4d7d, 0.8).strokeCircle(x, y, r);
-      // the ring fills clockwise as the arm recharges
+      // the ring fills clockwise as the assault recharges
       g.lineStyle(2, ready ? 0xffd23f : 0xa49fc8, 0.9);
       g.beginPath();
       g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, b.ready));
       g.strokePath();
-      if (b.icon)
-        img
-          .setTexture(b.icon)
-          .setPosition(x, y)
-          .setAlpha(ready ? 1 : 0.45);
-      if (b.label)
-        label
-          .setText(b.label)
-          .setPosition(x, y)
-          .setAlpha(ready ? 1 : 0.6);
+      label
+        .setText(b.label)
+        .setPosition(x, y)
+        .setAlpha(ready ? 1 : 0.6);
     });
   }
 

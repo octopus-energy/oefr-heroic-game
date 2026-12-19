@@ -3,9 +3,8 @@ import type { CompanionId } from "../territories";
 import type { Enemy } from "./enemy";
 import type { Faille } from "./types";
 
-// A purified champion fighting beside Constantine. The base class follows the
-// team order, picks a target, attacks, fires its special when it is ready and
-// takes shelter at 0 life, coming back 2 waves later. Each companion only
+// A purified champion fighting beside Constantine. The base class
+// picks a target, attacks and fires its special when ready. Each companion only
 // describes its attacks and look (src/faille/companions/<id>.ts).
 
 export interface CompanionDef {
@@ -19,8 +18,6 @@ export interface CompanionDef {
   /** Blob shadow width and the offset from the sprite centre to its feet. */
   shadow: [w: number, oy: number];
   light?: [color: number, radius: number, intensity: number];
-  /** Life in pips (Constantine has 6). */
-  hp: number;
   speed: number;
   /** Distance it attacks from: small for a biter, large for a thrower. */
   range: number;
@@ -38,16 +35,11 @@ export interface CompanionDef {
 const SIGHT = 170;
 
 export class Companion extends Phaser.Physics.Arcade.Sprite {
-  hp: number;
-  readonly hpMax: number;
   nextAttack = 0;
   nextSpecial = 0;
-  hurtUntil = 0;
-  /** Sheltering at the edge of the arena until this wave starts. */
-  outUntilWave = 0;
   target: Enemy | null = null;
   /** Its place in the escort around Constantine. */
-  readonly slot: Phaser.Math.Vector2;
+  readonly slot = new Phaser.Math.Vector2(-18, 13);
   light: Phaser.GameObjects.Light | null = null;
   readonly vars: Record<string, number> = {};
 
@@ -56,12 +48,8 @@ export class Companion extends Phaser.Physics.Arcade.Sprite {
     x: number,
     y: number,
     readonly def: CompanionDef,
-    index: number,
   ) {
     super(scene, x, y, def.texture);
-    this.hp = this.hpMax = def.hp;
-    const a = Math.PI * 0.75 + index * (Math.PI / 2);
-    this.slot = new Phaser.Math.Vector2(Math.cos(a) * 26, Math.sin(a) * 18);
     scene.add.existing(this);
     scene.physics.add.existing(this);
     const [w, h, ox, oy] = def.body;
@@ -71,63 +59,23 @@ export class Companion extends Phaser.Physics.Arcade.Sprite {
     this.play(def.idle);
   }
 
-  get out(): boolean {
-    return this.outUntilWave > 0;
-  }
-
   /** Special recharge, 0..1. */
   get charge(): number {
     const now = this.scene.time.now;
     return Phaser.Math.Clamp(1 - (this.nextSpecial - now) / this.def.cooldown, 0, 1);
   }
 
-  hurt(dmg: number, f: Faille): void {
-    const now = this.scene.time.now;
-    if (this.out || now < this.hurtUntil) return;
-    this.hurtUntil = now + 800;
-    this.hp = Math.max(0, this.hp - dmg);
-    this.setTint(0xff3e68);
-    this.scene.time.delayedCall(90, () => this.active && this.clearTint());
-    if (this.hp > 0) return;
-    // shelter at the nearest edge, back 2 waves later
-    this.outUntilWave = f.wave + 2;
-    this.target = null;
-    this.setVelocity(0, 0).setAlpha(0.45);
-    const b = f.arena.floor;
-    const x = this.x < b.centerX ? b.left + 10 : b.right - 10;
-    this.scene.tweens.add({ targets: this, x, y: b.bottom - 12, duration: 900 });
-    f.banner(`${this.def.name} se met à l'abri !`, 1400);
-  }
-
-  heal(pips: number): void {
-    if (!this.out) this.hp = Math.min(this.hpMax, this.hp + pips);
-  }
-
-  /** At the start of a wave: back from shelter, healed. */
-  wave(f: Faille): void {
-    if (this.out && f.wave >= this.outUntilWave) {
-      this.outUntilWave = 0;
-      this.hp = this.hpMax;
-      this.setAlpha(1);
-      f.fx.leaves.explode(10, this.x, this.y);
-      f.banner(`${this.def.name} revient !`, 1200);
-    }
-  }
-
-  tick(f: Faille, time: number, delta: number): void {
+  tick(f: Faille, time: number, delta: number, guardSeed: boolean): void {
     this.setDepth(this.y + this.height / 2);
     this.light?.setPosition(this.x, this.y);
-    if (this.out) return;
-    const anchor =
-      f.order === "protege"
-        ? new Phaser.Math.Vector2(f.lightSeed.x, f.lightSeed.y + 30)
-        : new Phaser.Math.Vector2(f.player.x, f.player.y);
-    const sight = f.order === "attaque" ? 1e9 : SIGHT;
+    // The enemy objective points to Constantine while the Graine is caged.
+    const seed = guardSeed && f.arena.seedPos;
+    const anchor = seed ? new Phaser.Math.Vector2(seed) : new Phaser.Math.Vector2(f.player);
     if (
       !this.target?.active ||
-      Phaser.Math.Distance.BetweenPoints(this.target, anchor) > sight * 1.3
+      (seed && Phaser.Math.Distance.BetweenPoints(this.target, anchor) > SIGHT)
     )
-      this.target = this.nearest(f, anchor, sight);
+      this.target = this.nearest(f, anchor, seed ? SIGHT : Infinity);
 
     const t = this.target;
     let goal: Phaser.Math.Vector2;
@@ -153,6 +101,11 @@ export class Companion extends Phaser.Physics.Arcade.Sprite {
       }
     } else goal = anchor.clone().add(this.slot);
 
+    this.moveToGoal(goal);
+    this.def.update?.(this, f, time, delta);
+  }
+
+  private moveToGoal(goal: Phaser.Math.Vector2): void {
     const to = goal.subtract(this);
     const dist = to.length();
     if (dist > 6) {
@@ -166,12 +119,10 @@ export class Companion extends Phaser.Physics.Arcade.Sprite {
       this.setVelocity(0, 0);
       this.play(this.def.idle, true);
     }
-    this.def.update?.(this, f, time, delta);
   }
 
   /** Fire the special now, whatever its recharge (the Assaut d'équipe). */
   unleash(f: Faille): void {
-    if (this.out) return;
     this.nextSpecial = this.scene.time.now + this.def.cooldown;
     this.def.special(this, f);
   }

@@ -30,8 +30,8 @@ const EN: Record<string, string> = {
   "L’histoire": "The story",
   "Verdélia vivait au rythme du soleil, du vent et des marées. Puis Uranium, la Terreur Atomique, est tombé du ciel et a terrassé Constantine. Sa chute a ouvert la Faille Noire, par où le Troll du Pétrole est remonté. Il ne reste à Mère Nature qu’une branche verte.":
     "Verdélia lived by the rhythm of the sun, the wind and the tides. Then Uranium, the Atomic Terror, fell from the sky and struck Constantine down. Its fall opened the Faille Noire, and the Oil Troll climbed back up through it. Mother Nature has only one green branch left.",
-  "Constantine a huit bras et un village à rebâtir : repousser les armées fossiles de Mazoutor dans la Faille Noire, rapporter des ressources, agrandir le Sanctuaire, puis repartir avec plus de force. Les champion·nes fossiles vaincu·es sont purifié·es et deviennent ses compagnon·nes.":
-    "Constantine has eight arms and a village to rebuild: drive Mazoutor’s fossil armies back into the Faille Noire, bring resources home, grow the Sanctuaire, then head out again stronger. Defeated fossil champions are purified and become companions.",
+  "Constantine a huit bras et un village à rebâtir : repousser les armées fossiles de Mazoutor dans la Faille Noire, rapporter des ressources, agrandir le Sanctuaire, puis repartir avec plus de force. Libérez les compagnons dans les prisons de la Faille.":
+    "Constantine has eight arms and a village to rebuild: drive Mazoutor’s fossil armies back into the Faille Noire, bring resources home, grow the Sanctuaire, then head out again stronger. Rescue companions from the prisons of the Faille.",
   "Quand le village couvre seul ses besoins, de jour comme de nuit, Uranium revient, attiré par sa lumière. Le dernier combat a lieu là où tout a commencé.":
     "Once the village meets its own needs, day and night, Uranium returns, drawn by its light. The final battle takes place where it all began.",
 
@@ -79,44 +79,26 @@ const EN: Record<string, string> = {
   "Des quais rongés de rouille, au grondement des chaudières.":
     "Rust-eaten docks, rumbling with boilers.",
 
-  // arms
-  "Huit bras, huit outils": "Eight arms, eight tools",
-  "Un poulpe-jardinier sait tout faire en même temps : planter, réparer et défendre.":
-    "A gardener octopus can do it all at once: plant, repair and defend.",
-  "Plantez à distance et tirez en pleine vague.": "Plant from afar and shoot mid-wave.",
-  "Les cultures poussent plus vite, vos alliés guérissent.": "Crops grow faster, your allies heal.",
-  "Réparez le village et posez des tourelles de lierre.":
-    "Repair the village and set up ivy turrets.",
-  "Protégez un bâtiment la nuit et bloquez les coups.":
-    "Protect a building at night and block blows.",
-  "Éclairez les zones sombres, faites fondre le goudron.": "Light up dark areas, melt the tar.",
-  "Relancez les moulins, repoussez les ennemis.": "Restart the windmills, push enemies back.",
-  "Évacuez les inondations, immobilisez un groupe d’ennemis.":
-    "Drain floods, pin down a group of enemies.",
-  "Cœur de Mère Nature": "Heart of Mother Nature",
-  "Bénissez tout le village et purifiez vos ennemis.":
-    "Bless the whole village and purify your enemies.",
-
   // companions
   "Les méchant·es ne meurent pas : on les purifie": "Villains don’t die: they get purified",
-  "Chaque champion·ne fossile vaincu·e devient un·e compagnon·ne fidèle, au village comme au combat.":
-    "Every defeated fossil champion becomes a loyal companion, in the village and in battle.",
+  "Au Sanctuaire, choisissez un seul compagnon parmi ceux que vous avez libérés.":
+    "At the Sanctuaire, choose one of the companions you’ve rescued.",
   "Sol, le Chien Soleil": "Sol, the Sun Dog",
   "Ancien Grand Gluant, né du pétrole": "Once the Grand Gluant, born of oil",
-  "Booste vos Fleurs-Soleil et fonce sur les ennemis.":
-    "Boosts your Fleurs-Soleil and charges at enemies.",
+  "Accélère vos tirs de 15 % et mord les ennemis au corps à corps.":
+    "Boosts your fire rate by 15% and bites enemies up close.",
   "Méthis, le Chat Biométhane": "Méthis, the Biomethane Cat",
   "Ancienne Bulle-Mère, née du gaz": "Once the Bulle-Mère, born of gas",
-  "Transforme les déchets en énergie et soigne en ronronnant.":
-    "Turns waste into energy and heals by purring.",
+  "Soigne un allié toutes les 5 secondes et vous protège dans une bulle.":
+    "Heals an ally every 5 seconds and shields you with a bubble.",
   "Tiède, la Taupe Géothermale": "Tiède, the Geothermal Mole",
   "Ancien Mineur de Cendres, né du charbon": "Once the Mineur de Cendres, born of coal",
-  "Chauffe vos serres et creuse sous les ennemis.":
-    "Heats your greenhouses and digs under enemies.",
+  "Double les dégâts d’un tir sur cinq et creuse des pièges.":
+    "Doubles the damage of every fifth shot and digs traps.",
   "Ondine, la Loutre des Marées": "Ondine, the Tide Otter",
   "Ancienne Chaudière Folle, née de l’huile": "Once the Chaudière Folle, born of fuel oil",
-  "Fait tourner les Roues des Marées et renverse les ennemis.":
-    "Spins the Tide Wheels and knocks enemies over.",
+  "Augmente votre vitesse de 15 % et repousse les ennemis avec ses vagues.":
+    "Increases your movement speed by 15% and pushes enemies back with waves.",
 
   // villagers
   "Les habitant·es du Sanctuaire": "The people of the Sanctuaire",

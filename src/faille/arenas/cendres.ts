@@ -1,16 +1,11 @@
 import Phaser from "phaser";
 import { isWebGL, lit } from "../../fx/render";
 import { DECOR, FX, TILE_SIZE as T } from "../../sprites";
-import { RAIN_RADIUS } from "../tools/arrosoir";
-import {
-  FAILLE_EVENTS,
-  type Arena,
-  type Faille,
-  type GroundZone,
-  type TerritoryDef,
-  type Trap,
-} from "../types";
-import { standardWave } from "../waves";
+import { FAILLE_EVENTS, type Arena, type Faille, type GroundZone, type Trap } from "../types";
+import type { LevelTerritoryDef } from "../level/types";
+import { dais, edgeProp, edgeSites } from "./dressing";
+import { warnFire } from "./fire";
+import { tarCage } from "./goudron";
 import { buildRoom } from "./room";
 
 // Mines de Cendres (Charbon). A coal mine under the Faille: rough rock faces
@@ -69,10 +64,9 @@ const TALL = {
   chimney: 0,
   chimneyWarn: 1,
   chimneyBlast: 2,
-  chimneyWet: 3,
-  shoring: 4,
-  lantern: 5,
-  tunnel: 6,
+  shoring: 3,
+  lantern: 4,
+  tunnel: 5,
 } as const;
 
 /** The trap's tuning: chimneys spit fire in rhythm, faster and more of them with `trapLevel`. */
@@ -83,11 +77,9 @@ const CHIMNEY = {
   warn: 1000,
   /** How long the floor around one burns, at trap level 0.25 and 1. */
   burn: [1100, 1700],
-  /** The burning ground, around the furnace mouth. */
+  /** Radii of a blast on the floor near Constantine. */
   rx: 42,
   ry: 28,
-  /** Put out by the Arrosoir de Pluie for this long. */
-  dousedMs: 7000,
   /** First blast after the start, so the player sees the room before. */
   firstDelay: 3500,
 } as const;
@@ -117,7 +109,7 @@ export interface MineRail {
 }
 
 /** The rails of the room, from MAP (the Wagonnet Fou rides them). */
-export const MINE_RAILS: MineRail[] = (() => {
+const MINE_RAILS: MineRail[] = (() => {
   const rails: MineRail[] = [];
   const rows = MAP.length;
   const cols = MAP[0]!.length;
@@ -150,7 +142,7 @@ export const MINE_RAILS: MineRail[] = (() => {
   return rails;
 })();
 
-/** Lights that stay on in the Coup de grisou (the Mineur's headlamp, the Lanterne Solaire). */
+/** Lights that stay on in the Coup de grisou (the Mineur's headlamp). */
 export const GRISOU_KEEP = new Set<Phaser.GameObjects.Light>();
 
 interface Lamp {
@@ -168,7 +160,7 @@ interface Chimney {
   light: Phaser.GameObjects.Light | null;
   glow: Phaser.GameObjects.PointLight | null;
   smoke: Phaser.GameObjects.Particles.ParticleEmitter;
-  state: "cold" | "warn" | "burn" | "wet";
+  state: "cold" | "warn" | "burn";
   /** When the current state ends (or, cold, when the next warning starts). */
   until: number;
   zone: GroundZone | null;
@@ -186,6 +178,21 @@ interface Mine {
 }
 
 let mine: Mine | null = null;
+
+const tracks = new WeakMap<Phaser.Geom.Rectangle, MineRail[]>();
+
+export function mineRails(area: Phaser.Geom.Rectangle): MineRail[] {
+  return tracks.get(area) ?? MINE_RAILS;
+}
+
+export function crossingRails(area: Phaser.Geom.Rectangle): [MineRail, MineRail] {
+  const x = area.left + Math.floor(area.width / (2 * T)) * T + 16;
+  const y = area.top + (Math.ceil(area.height / (2 * T)) - 1) * T + 22;
+  return [
+    { ax: area.left + 20, ay: y, bx: area.right - 20, by: y, horizontal: true },
+    { ax: x, ay: area.top + 6, bx: x, by: area.bottom - 4, horizontal: false },
+  ];
+}
 
 // ---------------------------------------------------------------------------
 // Heat haze: warm smoke rising over the floor, thicker and redder near the ground
@@ -258,19 +265,9 @@ export function buildCendresArena(scene: Phaser.Scene): Arena {
   const room = buildRoom(scene, {
     map: MAP,
     rnd,
-    floorSheet: "cendres-floor",
-    floorFrames: [
-      [FLOOR.a, 30],
-      [FLOOR.b, 30],
-      [FLOOR.c, 26],
-      [FLOOR.slab, 5],
-      [FLOOR.coal, 6],
-      [FLOOR.ember, 3],
-      [FLOOR.ash, 4],
-      [FLOOR.planks, 1.5],
-      [FLOOR.vent, 0.6],
-    ],
-    wallSheet: "cendres-walls",
+    floorSheet: CENDRES.floorSheet,
+    floorFrames: CENDRES.floorFrames,
+    wallSheet: CENDRES.wallSheet,
   });
   const { solids } = room;
   const glowing: Phaser.GameObjects.GameObject[] = [];
@@ -450,41 +447,8 @@ export function buildCendresArena(scene: Phaser.Scene): Arena {
       if (room.cell(c, r) !== "c") continue;
       const x = c * T + 16;
       const y = r * T + 28;
-      const img = lit(
-        scene.add
-          .image(x, y + 2, "cendres-tall", TALL.chimney)
-          .setOrigin(0.5, 1)
-          .setDepth(y),
-      );
-      scene.add
-        .image(x, y - 2, "blob-shadow")
-        .setScale(0.95, 0.65)
-        .setDepth(3);
+      chimneys.push(chimney(scene, x, y, webgl));
       room.addSolid(x, y - 6, 24, 12);
-      const smoke = scene.add
-        .particles(x, y - 60, "fx", {
-          frame: FX.smoke,
-          frequency: 300,
-          lifespan: 1800,
-          speedY: { min: -26, max: -14 },
-          speedX: { min: -6, max: 10 },
-          scale: { start: 0.4, end: 1.8 },
-          alpha: { start: 0.45, end: 0 },
-          tint: 0x3a3036,
-        })
-        .setDepth(y + 1);
-      chimneys.push({
-        x,
-        y,
-        img,
-        light: webgl ? scene.lights.addLight(x, y + 8, 120, 0xff7a2a, 0).setVisible(false) : null,
-        glow: webgl ? scene.add.pointlight(x, y - 8, 0xff6a20, 22, 0, 0.1).setDepth(y + 2) : null,
-        smoke,
-        state: "cold",
-        until: 0,
-        zone: null,
-        burnMs: 0,
-      });
     }
 
   // --- Ambient life -------------------------------------------------------------
@@ -560,49 +524,74 @@ export function buildCendresArena(scene: Phaser.Scene): Arena {
   };
 }
 
+function chimney(scene: Phaser.Scene, x: number, y: number, webgl: boolean): Chimney {
+  const img = lit(
+    scene.add
+      .image(x, y + 2, "cendres-tall", TALL.chimney)
+      .setOrigin(0.5, 1)
+      .setDepth(y),
+  );
+  scene.add
+    .image(x, y - 2, "blob-shadow")
+    .setScale(0.95, 0.65)
+    .setDepth(3);
+  const smoke = scene.add
+    .particles(x, y - 60, "fx", {
+      frame: FX.smoke,
+      frequency: 300,
+      lifespan: 1800,
+      speedY: { min: -26, max: -14 },
+      speedX: { min: -6, max: 10 },
+      scale: { start: 0.4, end: 1.8 },
+      alpha: { start: 0.45, end: 0 },
+      tint: 0x3a3036,
+    })
+    .setDepth(y + 1);
+  return {
+    x,
+    y,
+    img,
+    light: webgl ? scene.lights.addLight(x, y + 8, 120, 0xff7a2a, 0).setVisible(false) : null,
+    glow: webgl ? scene.add.pointlight(x, y - 8, 0xff6a20, 22, 0, 0.1).setDepth(y + 2) : null,
+    smoke,
+    state: "cold",
+    until: 0,
+    zone: null,
+    burnMs: 0,
+  };
+}
+
 /** A chimney's frame, smoke and light for its state. */
 function setLook(ch: Chimney): void {
   const frame =
-    ch.state === "warn"
-      ? TALL.chimneyWarn
-      : ch.state === "burn"
-        ? TALL.chimneyBlast
-        : ch.state === "wet"
-          ? TALL.chimneyWet
-          : TALL.chimney;
+    ch.state === "warn" ? TALL.chimneyWarn : ch.state === "burn" ? TALL.chimneyBlast : TALL.chimney;
   ch.img.setFrame(frame);
   ch.smoke.setParticleTint(ch.state === "warn" || ch.state === "burn" ? 0xff8a40 : 0x3a3036);
-  ch.smoke.frequency = ch.state === "wet" ? 160 : ch.state === "burn" ? 120 : 300;
+  ch.smoke.frequency = ch.state === "burn" ? 120 : 300;
   ch.light?.setVisible(ch.state === "warn" || ch.state === "burn");
 }
 
 // ---------------------------------------------------------------------------
 // The trap: chimneys that spit fire in rhythm. They glow red one second before
-// they blast; the Arrosoir de Pluie puts them out for a while.
+// they blast.
 // ---------------------------------------------------------------------------
 
 function createMineTrap(f: Faille): Trap {
   const m = mine;
-  if (!m) return { update: () => undefined };
+  if (!m) throw new Error("Mine trap created before the mine");
   const scene = f.scene;
-  const now = f.time.now;
-  m.chimneys.forEach((ch, i) => {
-    ch.state = "cold";
-    // they take turns, three beats in a cycle
-    ch.until = now + CHIMNEY.firstDelay + (i % 3) * 1400 + Math.floor(i / 3) * 500;
-  });
-  const steam = scene.add
-    .particles(0, 0, "fx", {
-      frame: FX.smoke,
-      emitting: false,
-      lifespan: { min: 900, max: 1500 },
-      speedY: { min: -40, max: -18 },
-      speedX: { min: -14, max: 14 },
-      scale: { start: 0.5, end: 2 },
-      alpha: { start: 0.6, end: 0 },
-      tint: 0xe8f0ff,
-    })
-    .setDepth(9_200);
+  const all = m.chimneys;
+  const arm = () => {
+    const now = f.time.now;
+    m.chimneys = all.filter((ch) => f.arena.floor.contains(ch.x, ch.y));
+    m.chimneys.forEach((ch, i) => {
+      ch.state = "cold";
+      // they take turns, three beats in a cycle
+      ch.until = now + CHIMNEY.firstDelay + (i % 3) * 1400 + Math.floor(i / 3) * 500;
+    });
+  };
+  arm();
+  f.bus.on(FAILLE_EVENTS.ROOM, arm);
   const embers = scene.add
     .particles(0, 0, "fx", {
       frame: [FX.ember, FX.spark],
@@ -628,69 +617,38 @@ function createMineTrap(f: Faille): Trap {
   };
 
   const warn = (ch: Chimney, time: number, burnMs: number) => {
+    ch.zone = warnFire(f, CHIMNEY.rx, CHIMNEY.ry, CHIMNEY.warn);
+    if (!ch.zone) {
+      ch.until = time + CHIMNEY.warn;
+      return;
+    }
     ch.state = "warn";
     ch.until = time + CHIMNEY.warn;
     ch.burnMs = burnMs;
-    f.telegraph({ x: ch.x, y: ch.y + 8, r: CHIMNEY.rx }, CHIMNEY.warn, 0xff7a2a);
     setLook(ch);
   };
 
   const blast = (ch: Chimney, time: number) => {
+    if (!ch.zone) throw new Error("Chimney blast without a warning");
+    const { x, y } = ch.zone;
     ch.state = "burn";
     ch.until = time + ch.burnMs;
-    const fire = scene.add
-      .sprite(ch.x, ch.y + 4, "cendres-blast")
+    ch.zone.kind = "fire";
+    ch.zone.burn = 1;
+    ch.zone.obj = scene.add
+      .sprite(x, y - 4, "cendres-blast")
       .setScale(2, 1.5)
-      .setDepth(ch.y + 3)
+      .setDepth(y - 5)
       .setBlendMode(Phaser.BlendModes.ADD)
       .play("cendres-blast");
-    ch.zone = f.addZone({
-      kind: "fire",
-      x: ch.x,
-      y: ch.y + 8,
-      rx: CHIMNEY.rx,
-      ry: CHIMNEY.ry,
-      burn: 1,
-      obj: fire,
-    });
-    embers.explode(14, ch.x, ch.y);
-    f.flash(ch.x, ch.y + 6, 0xff8a30, 170, 2.2, 500);
-    const d = Phaser.Math.Distance.Between(ch.x, ch.y, f.player.x, f.player.y);
+    embers.explode(14, x, y - 8);
+    f.flash(x, y - 2, 0xff8a30, 170, 2.2, 500);
+    const d = Phaser.Math.Distance.Between(x, y, f.player.x, f.player.y);
     if (d < 220) f.shake(140, 0.003);
     setLook(ch);
   };
 
-  // --- Arrosoir de Pluie: the chimneys around Constantine go out for a while
-  f.bus.on(FAILLE_EVENTS.TOOL, (id: string) => {
-    if (id !== "arrosoir") return;
-    const p = f.player;
-    const t = f.time.now;
-    for (const ch of m.chimneys) {
-      if (Phaser.Math.Distance.Between(ch.x, ch.y, p.x, p.y) > RAIN_RADIUS * 1.5 + 20) continue;
-      endBurn(ch);
-      ch.state = "wet";
-      ch.until = t + CHIMNEY.dousedMs;
-      setLook(ch);
-      steam.explode(16, ch.x, ch.y - 10);
-      scene.time.addEvent({
-        delay: 500,
-        repeat: 8,
-        callback: () => steam.explode(3, ch.x, ch.y - 30),
-      });
-    }
-    // the rain also puts out the fires on the floor
-    for (const z of f.zones.slice())
-      if (
-        z.kind === "fire" &&
-        Phaser.Math.Distance.Between(z.x, z.y, p.x, p.y) < RAIN_RADIUS * 1.5
-      ) {
-        steam.explode(4, z.x, z.y);
-        f.removeZone(z);
-        for (const ch of m.chimneys) if (ch.zone === z) ch.zone = null;
-      }
-  });
-
-  // --- The Mineur's Rallumage: every chimney blasts at once (put-out ones resist)
+  // --- The Mineur's Rallumage: every cold chimney blasts at once
   f.bus.on(MINE_EVENTS.REKINDLE, () => {
     const t = f.time.now;
     for (const ch of m.chimneys) if (ch.state === "cold") warn(ch, t, 2000);
@@ -749,6 +707,17 @@ function createMineTrap(f: Faille): Trap {
     for (const ch of m.chimneys) setLook(ch);
   };
   f.bus.on(MINE_EVENTS.LIGHTS, lightsOn);
+  f.bus.on(FAILLE_EVENTS.ROOM_CLEARED, () => {
+    rail = null;
+    m.railGlow.clear();
+    for (const ch of m.chimneys) {
+      endBurn(ch);
+      ch.state = "cold";
+      if (ch.glow) ch.glow.intensity = 0;
+      setLook(ch);
+    }
+    m.chimneys = [];
+  });
   f.bus.on(MINE_EVENTS.GRISOU, (warnMs: number, ms: number) => {
     // the lamps sputter first
     for (const l of m.lamps)
@@ -792,13 +761,7 @@ function createMineTrap(f: Faille): Trap {
         const pulse = 0.5 + 0.5 * Math.sin(time * 0.02);
         if (ch.glow)
           ch.glow.intensity =
-            ch.state === "warn"
-              ? 0.25 + 0.3 * pulse
-              : ch.state === "burn"
-                ? 0.6
-                : ch.state === "cold"
-                  ? 0.08
-                  : 0;
+            ch.state === "warn" ? 0.25 + 0.3 * pulse : ch.state === "burn" ? 0.6 : 0.08;
         if (ch.light) ch.light.setIntensity(ch.state === "warn" ? 0.8 + pulse : 2.4);
         if (time < ch.until) return;
         if (ch.state === "warn") blast(ch, time);
@@ -807,10 +770,6 @@ function createMineTrap(f: Faille): Trap {
           ch.state = "cold";
           ch.until = time + lerp(CHIMNEY.period) - CHIMNEY.warn;
           setLook(ch);
-        } else if (ch.state === "wet") {
-          ch.state = "cold";
-          ch.until = time + 1500;
-          setLook(ch);
         } else if (i < active) warn(ch, time, lerp(CHIMNEY.burn));
         else ch.until = time + 1000;
       });
@@ -818,9 +777,10 @@ function createMineTrap(f: Faille): Trap {
   };
 }
 
-export const CENDRES: TerritoryDef = {
-  ambient: 0x5e443c,
-  camera: { bloom: 0.55, vignette: 0.5 },
+export const CENDRES: LevelTerritoryDef = {
+  kind: "level",
+  ambient: 0x8c7268,
+  camera: { bloom: 0.55, vignette: 0.28 },
   anims: [
     // Golems de Suie
     ["golem-move", "golem", [0, 1, 2, 3], 4, -1],
@@ -849,14 +809,74 @@ export const CENDRES: TerritoryDef = {
     ["cendres-ember", "cendres-ember", [0, 1], 8, -1],
     ["cendres-clod", "cendres-clod", [0, 1], 10, -1],
   ],
-  buildArena: buildCendresArena,
+  voidColor: 0x180e16,
+  floorSheet: "cendres-floor",
+  floorFrames: [
+    [FLOOR.a, 30],
+    [FLOOR.b, 30],
+    [FLOOR.c, 26],
+    [FLOOR.slab, 5],
+    [FLOOR.coal, 6],
+    [FLOOR.ember, 3],
+    [FLOOR.ash, 4],
+    [FLOOR.planks, 1.5],
+    [FLOOR.vent, 0.6],
+  ],
+  wallSheet: "cendres-walls",
+  pieces: [dais()],
+  prison: { build: tarCage },
+  sky(scene, w, h, webgl) {
+    mine = {
+      chimneys: [],
+      lamps: [],
+      glowing: webgl ? [addHaze(scene, w, h).setDepth(8_800)] : [],
+      railGlow: scene.add.graphics().setDepth(0.8).setBlendMode(Phaser.BlendModes.ADD),
+    };
+  },
+  dress(scene, room, ctx) {
+    if (!mine) throw new Error("Missing mine");
+    const { area, floor } = room;
+    const lights: Phaser.GameObjects.Light[] = [];
+    const chimneys: Chimney[] = [];
+    const fighting = room.role !== "entree" && room.role !== "tresor";
+    const count = fighting ? Math.min(6, Math.ceil((floor.w * floor.h) / 50)) : 0;
+    const props = [PROP.cartCoal, PROP.coalBig, PROP.toolCrate, PROP.timber, PROP.pickaxes];
+    const rails = crossingRails(area);
+    tracks.set(area, rails);
+    const col = rails[1].ax - 16;
+    const row = rails[0].ay - 22;
+    const sites = edgeSites(room, ctx).filter(({ x, y }) => x !== col + T / 2 && y !== row + T / 2);
+    for (const [i, { x, y }] of sites.entries()) {
+      if (i < 2) {
+        edgeProp(scene, x, y, "cendres-tall", TALL.lantern);
+        if (ctx.webgl) {
+          const light = scene.lights.addLight(x, y - 24, 160, 0xffaa50, 1.4);
+          lights.push(light);
+          mine.lamps.push({ light, glow: null, base: 1.4, seed: i });
+        }
+      } else if (i < count + 2) {
+        chimneys.push(chimney(scene, x, y, ctx.webgl));
+        ctx.addSolid(x, y - 6, 24, 12);
+      } else edgeProp(scene, x, y, "cendres-props", ctx.rnd.pick(props));
+    }
+    mine.chimneys.push(...chimneys);
+    const tile = (x: number, y: number, frame: number) =>
+      lit(scene.add.image(x, y, "cendres-rails", frame).setOrigin(0).setDepth(0.5));
+    for (let x = area.left; x < area.right; x += T) tile(x, row, x === col ? RAIL.cross : RAIL.h);
+    for (let y = area.top; y < area.bottom; y += T) if (y !== row) tile(col, y, RAIL.v);
+    return {
+      lights,
+      wake(on) {
+        for (const ch of chimneys) ch.smoke.setActive(on).setVisible(on);
+      },
+    };
+  },
   createTrap: createMineTrap,
-  waves: (w) =>
-    standardWave(w, {
-      base: "golem",
-      second: "escarbille",
-      mini: "wagonnet",
-      champion: "mineur",
-      previous: ["visqueux", "pouffeur"],
-    }),
+  family: {
+    base: "golem",
+    second: "escarbille",
+    roomMix: ["escarbille", "escarbille", "golem"],
+    mini: "wagonnet",
+    champion: "mineur",
+  },
 };

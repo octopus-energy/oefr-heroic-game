@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { companionHit } from "./hit";
 import type { Companion, CompanionDef } from "../companion";
 import type { AnimDef, Faille } from "../types";
 
@@ -20,7 +21,7 @@ export const METHIS_ANIMS: AnimDef[] = [
 ];
 
 /** Healing bubble: every, flight time, pips healed per kind of ally. */
-const HEAL = { every: 5000, flightMs: 520, player: 1, companion: 1, seed: 2 };
+const HEAL = { every: 5000, flightMs: 520, player: 1, seed: 2 };
 /** Nuage douillet: shield time, radius of the bubble that drinks shots. */
 const COSY = { ms: 4000, radius: 30 };
 const CLAW_MS = 220;
@@ -34,16 +35,16 @@ function mostWounded(f: Faille): { x: number; y: number; heal: () => void } | nu
       y: f.player.y,
       heal: () => f.healPlayer(HEAL.player),
     },
-    {
-      k: f.seedLife,
-      x: f.lightSeed.x,
-      y: f.lightSeed.y,
-      heal: () => f.healSeed(HEAL.seed),
-    },
-    ...f
-      .companions()
-      .filter((c) => !c.out)
-      .map((c) => ({ k: c.hp / c.hpMax, x: c.x, y: c.y, heal: () => c.heal(HEAL.companion) })),
+    ...(f.graine === "open" && f.lightSeed
+      ? [
+          {
+            k: f.seedLife,
+            x: f.lightSeed.x,
+            y: f.lightSeed.y,
+            heal: () => f.healSeed(HEAL.seed),
+          },
+        ]
+      : []),
   ];
   const best = options.reduce((a, b) => (b.k < a.k ? b : a));
   return best.k < 1 ? best : null;
@@ -92,13 +93,12 @@ export const METHIS: CompanionDef = {
   body: [14, 8, 9, 22],
   shadow: [20, 10],
   light: [0xa6f57e, 50, 0.5],
-  hp: 5,
   speed: 100,
   range: 22,
   every: 750,
   attack(c, f, target) {
     c.vars.clawAt = f.time.now;
-    f.hitEnemy(target, 1, new Phaser.Math.Vector2(target.x - c.x, target.y - c.y).normalize());
+    companionHit(f, target, 1, new Phaser.Math.Vector2(target.x - c.x, target.y - c.y).normalize());
     const s = f.scene.add
       .sprite(target.x, target.y, "methis-slash")
       .setFlipX(target.x < c.x)
@@ -153,7 +153,7 @@ export const METHIS: CompanionDef = {
       c.anims.stop();
       c.setFrame(FRAME.cast);
     }
-    if (!c.out && time > (c.vars.nextHeal ?? 0)) {
+    if (time > (c.vars.nextHeal ?? 0)) {
       c.vars.nextHeal = time + HEAL.every;
       sendBubble(c, f);
     }

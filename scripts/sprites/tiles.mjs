@@ -411,3 +411,105 @@ export function villageWallsSheet() {
   for (let k = 0; k < 3; k++) frames.push(waterfall(k));
   return sheet(frames, 8);
 }
+
+// Root gates: Mère Nature closing a door while its room's fight lasts. One 32x64
+// frame per door cell, feet on the cell's bottom edge. Each axis grows over 4
+// frames (DOOR in src/sprites.ts): `h` rises from the floor across a doorway in a
+// north or south wall, `v` braids along a doorway in an east or west wall. The
+// pattern repeats every 32 px along the doorway, so neighbouring cells join up.
+const GATE = {
+  /** Height of the `h` hedge per stage, in px above the cell's bottom. */
+  rise: [14, 26, 38, 46],
+  /** Root radius per stage. */
+  girth: [1, 1.5, 2, 2.5],
+};
+
+function doorFrame(axis, k) {
+  // drawn three periods long, then cropped to the middle one, so the shading
+  // and outline don't leave a seam where two cells meet
+  const H = axis === "h";
+  const g = new Img(H ? 96 : 32, H ? 64 : 160);
+  const rad = GATE.girth[k];
+  const tau = Math.PI * 2;
+  if (H) {
+    const top = 64 - GATE.rise[k];
+    for (let p = 0; p < 3; p++) {
+      const ox = p * 32;
+      // upright roots, swaying, their tips curled
+      for (const [x0, ph] of [
+        [5, 0.4],
+        [16, 2.1],
+        [27, 4.2],
+      ])
+        for (let y = 63; y > top + 2; y--) {
+          const x = ox + x0 + Math.sin(y * 0.22 + ph) * 2.2;
+          g.disc(x, y, rad, P.wood);
+        }
+      // two braids across the doorway, periodic along it
+      const band = (y0, amp, ph, from) => {
+        if (k < from) return;
+        for (let x = 0; x < 32; x += 0.5) {
+          const y = y0 + Math.sin((x / 32) * tau + ph) * amp;
+          if (y > top) g.disc(ox + x, y, rad * 0.9, P.woodDark);
+        }
+      };
+      band(56, 4, 0, 1);
+      band(56, 4, Math.PI, 1);
+      band(40, 3, 0.8, 2);
+      band(40, 3, 0.8 + Math.PI, 2);
+    }
+    g.shade(P.wood, P.woodLight, P.woodDark, 1);
+    // leaves on the tips and along the braids
+    for (let p = 0; p < 3; p++)
+      for (let i = 0; i < 4 + k * 3; i++) {
+        const x = p * 32 + ((i * 11 + 3) % 32);
+        const y = top + 3 + ((i * 7) % Math.max(4, 60 - top));
+        leaf(g, x, y, i % 2 ? 1 : -1, k);
+      }
+  } else {
+    for (let p = 0; p < 5; p++) {
+      const oy = p * 32;
+      // two (then three) roots braided along the doorway
+      const roots = k < 2 ? [0, Math.PI] : [0, (tau * 1) / 3, (tau * 2) / 3];
+      roots.forEach((ph, i) => {
+        for (let y = 0; y < 32; y += 0.5) {
+          const x = 16 + Math.sin((y / 32) * tau + ph) * (2 + k * 1.2);
+          g.disc(x, oy + y, rad + (i === 0 ? 0.5 : 0), i === 0 ? P.wood : P.woodDark);
+        }
+      });
+      for (let i = 0; i < 2 + k * 2; i++) {
+        const y = oy + ((i * 9 + 4) % 32);
+        leaf(g, 16 + (i % 2 ? 4 + k : -4 - k), y, i % 2 ? 1 : -1, k);
+      }
+    }
+    g.shade(P.wood, P.woodLight, P.woodDark, 1);
+  }
+  // fully grown: buds of the Sève, so the gate reads as alive
+  if (k === 3)
+    for (let p = 0; p < (H ? 3 : 5); p++)
+      for (let i = 0; i < 3; i++) {
+        const x = H ? p * 32 + 6 + i * 10 : 12 + (i % 2) * 8;
+        const y = H ? 64 - GATE.rise[3] + 4 + (i % 2) * 10 : p * 32 + 4 + i * 11;
+        g.disc(x, y, 1.5, i === 1 ? P.sun : P.primary);
+        g.set(x, y, P.white);
+      }
+  g.outline(P.ink);
+  const out = new Img(32, 64);
+  out.blit(g, H ? -32 : 0, H ? 0 : -64);
+  return out;
+}
+
+// A two-tone leaf, pointing left (-1) or right (1); bigger as the gate grows
+function leaf(g, x, y, dir, k) {
+  const s = 1 + k * 0.4;
+  g.ellipse(x + dir * s, y, 1.6 * s, 1 * s, P.leaf);
+  g.set(x + dir * s * 1.5, y - 1, P.leafLight);
+  g.set(x, y + 1, P.leafDark);
+}
+
+export function doorsSheet() {
+  return sheet(
+    ["h", "v"].flatMap((axis) => [0, 1, 2, 3].map((k) => doorFrame(axis, k))),
+    4,
+  );
+}

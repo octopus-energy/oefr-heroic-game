@@ -199,13 +199,6 @@ const uiDeny = () => {
   return out;
 };
 
-// A new team order: Constantine's "hep!" whistle.
-const order = () =>
-  osc(0.3, {
-    freq: (t) => (t < 0.1 ? glide(900, 1400, 0.08)(t) : glide(1400, 1100, 0.1)(t - 0.1)),
-    env: swell(0.01, 0.12, 0.3),
-  });
-
 // Assaut d'équipe: a whoosh rising onto a chord stab, a drum and a chime.
 const assault = (r) => {
   const out = buf(1.3);
@@ -256,7 +249,6 @@ export const SOUNDS = [
   { key: "ui-click", level: -22, render: uiClick },
   { key: "ui-confirm", level: -19, render: uiConfirm },
   { key: "ui-deny", level: -19, render: uiDeny },
-  { key: "order", level: -18, render: order },
   { key: "assault", level: -13, render: assault },
   { key: "companion-join", level: -14, render: companionJoin },
 ];

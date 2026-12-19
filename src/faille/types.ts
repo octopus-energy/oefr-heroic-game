@@ -1,13 +1,14 @@
 import type Phaser from "phaser";
 import type { HudScene } from "../scenes/HudScene";
+import type { Level } from "../analytics/events";
 import type { SfxKey, SfxOpts } from "../sfx";
-import type { CompanionId, TerritoryMeta, ToolId } from "../territories";
+import type { CompanionId, TerritoryMeta } from "../territories";
 import type { Companion } from "./companion";
 import type { Enemy } from "./enemy";
 import type { EnemyKind } from "./enemies";
 
 // The contracts between the Faille Noire scene and what plugs into it: the
-// territories (arena + trap + waves), enemy families, Constantine's arms and
+// territories (arena + trap + waves), enemy families and
 // the companions. A plugin only talks to the scene through `Faille`.
 //
 // Scale: Constantine has 6 pips of life, the Graine-Lumière 20, a seed hits
@@ -15,7 +16,7 @@ import type { EnemyKind } from "./enemies";
 
 /** Things lying on the floor of the arena: tar, gas, fire, water... */
 export interface GroundZone {
-  /** Free tag read by tools and bosses ("tar" melts under the Lanterne, the Grand Gluant drinks it). */
+  /** Free tag read by companions and bosses (Sol melts "tar", the Grand Gluant drinks it). */
   kind: string;
   x: number;
   y: number;
@@ -23,20 +24,12 @@ export interface GroundZone {
   ry: number;
   /** Speed multiplier for Constantine standing in it (0.55 = 45 % slower). */
   slow?: number;
-  /** Damage on contact to Constantine and the companions (i-frames apply). */
+  /** Damage on contact to Constantine (i-frames apply). */
   burn?: number;
   /** Removed (and `obj` destroyed) after this scene time. */
   until?: number;
   /** Visual of the zone, destroyed with it. */
   obj?: Phaser.GameObjects.GameObject;
-}
-
-/** Something the enemies can attack instead of the Graine: ivy turrets... */
-export interface Defence {
-  x: number;
-  y: number;
-  readonly alive: boolean;
-  hurt(dmg: number): void;
 }
 
 /** An enemy shot. Dark with a bright rim, so it reads on every floor. */
@@ -78,8 +71,6 @@ export type DefeatCause = "player" | "seed";
 
 /** Events on `Faille.bus`, which lives as long as one run of the scene. */
 export const FAILLE_EVENTS = {
-  /** (id: ToolId, point: Vector2) after an arm is used. */
-  TOOL: "tool",
   /** (e: Enemy) as an enemy is purified, before it is destroyed. */
   PURIFY: "purify",
   /** (wave: number) as a wave starts. */
@@ -90,11 +81,15 @@ export const FAILLE_EVENTS = {
   DEFEAT: "defeat",
   /** () as the last wave is cleared and the territory freed. */
   LIBERATED: "liberated",
+  /** (room: { role: RoomRole; depth: number }) as a room's fight starts. */
+  ROOM: "room",
+  /** (room: { role: RoomRole; depth: number }) once it is cleared. */
+  ROOM_CLEARED: "room-cleared",
   /** (safe: boolean) going back to the village mid-run: `safe` at a palier, otherwise running away. */
   LEFT: "left",
+  /** (companion: CompanionId, rescued: boolean) as a Prison room ends. */
+  PRISON: "prison",
 } as const;
-
-export type TeamOrder = "suis" | "protege" | "attaque";
 
 export interface Faille {
   readonly scene: Phaser.Scene;
@@ -102,9 +97,18 @@ export interface Faille {
   readonly territory: TerritoryMeta;
   readonly arena: Arena;
   readonly player: Phaser.Physics.Arcade.Sprite;
-  readonly lightSeed: Phaser.Physics.Arcade.Sprite;
+  /** "open": it can be hurt and healed (an arena, the Cœur's surge); "caged": in a level until the Cœur's champion is purified, untouchable. */
+  readonly graine: "open" | "caged";
+  /** The Graine's sprite, on the arena's dais or the Cœur's (null until the scene builds it). */
+  readonly lightSeed: Phaser.Physics.Arcade.Sprite | null;
+  /** Where `target: "seed"` monsters go: the Graine's feet when open, else Constantine's. */
+  objective(): Phaser.Math.Vector2;
   readonly webgl: boolean;
   readonly wave: number;
+  /** The wave the run began at: 2 for a level resumed at its Cœur, else 1 (or the saved palier's wave). */
+  readonly firstWave: number;
+  /** The level the player is in right now (a wave, or a room), for analytics. */
+  where(): Level;
   /** Trap strength for this wave: discreet (0.25) on wave 1, rising, permanent (1) on wave 3. */
   readonly trapLevel: number;
   /** Accessibility option: soften control inversion and screen blur. */
@@ -115,15 +119,12 @@ export interface Faille {
   readonly fx: Emitters;
   readonly hud: HudScene;
   readonly bus: Phaser.Events.EventEmitter;
-  readonly order: TeamOrder;
   /** Live zones on the floor (read only: use addZone / removeZone). */
   readonly zones: readonly GroundZone[];
 
   enemies(): Enemy[];
   companions(): Companion[];
   hasCompanion(id: CompanionId): boolean;
-  defences(): Defence[];
-  addDefence(d: Defence): void;
 
   /** Enemy at once at (x, y). `rise`: it climbs out of the floor. */
   addEnemy(
@@ -142,7 +143,7 @@ export interface Faille {
   healPlayer(pips: number): void;
   damageSeed(dmg: number): void;
   healSeed(n: number): void;
-  /** Blocks every hit on Constantine until then (Bouclier-Feuille, Nuage douillet). */
+  /** Blocks every hit on Constantine until then (Nuage douillet). */
   shieldPlayer(ms: number): void;
   /** Constantine is slowed to `mult` of his speed for `ms`. */
   slowPlayer(mult: number, ms: number): void;
@@ -154,7 +155,7 @@ export interface Faille {
   slipPlayer(ms: number): void;
 
   shoot(opts: ShotOpts): Phaser.Physics.Arcade.Sprite | null;
-  /** Pops the enemy shots within `r` of (x, y) (Souffle-Vent); returns how many. */
+  /** Pops the enemy shots within `r` of (x, y); returns how many. */
   clearShots(x: number, y: number, r: number): number;
   addZone(z: GroundZone): GroundZone;
   removeZone(z: GroundZone): void;
@@ -175,8 +176,6 @@ export interface Faille {
   shake(ms: number, intensity: number): void;
   /** Soft additive glow following a sprite (WebGL only). */
   glowFor(obj: Phaser.GameObjects.Sprite, color: number, radius: number, intensity: number): void;
-  /** World point under the cursor (or ahead of the aim stick). */
-  aimPoint(): Phaser.Math.Vector2;
   /**
    * Plays a sound effect (keys in src/sfx.gen.ts). Pass `at` to pan it with the
    * camera; pitch, throttle and voice cap are handled by src/sfx.ts.
@@ -192,7 +191,7 @@ export interface Arena {
   /** Walkable interior (feet positions). */
   floor: Phaser.Geom.Rectangle;
   /** Where the Graine-Lumière stands. */
-  seedPos: { x: number; y: number };
+  seedPos?: { x: number; y: number };
   /** Zones present from the start (tar pools...). */
   zones: GroundZone[];
   /** True when (x, y) is open floor, away from walls and props. */
@@ -222,7 +221,9 @@ export type AnimDef = [
   repeat: number,
 ];
 
-export interface TerritoryDef {
+export interface ArenaTerritoryDef {
+  /** One room and its waves (the 3-wave flow, WaveRun). */
+  kind: "arena";
   /** Ambient light colour of the room. */
   ambient: number;
   /** Camera colour grade, as in addCameraFx. */
@@ -232,16 +233,4 @@ export interface TerritoryDef {
   buildArena(scene: Phaser.Scene): Arena;
   createTrap?(f: Faille): Trap;
   waves(wave: number): WaveSpec;
-}
-
-/** One of Constantine's arms, triggered with its key (1-6) or HUD button. */
-export interface ToolDef {
-  id: ToolId;
-  name: string;
-  cooldown: number;
-  /** At the start of each run: reset module state, hook `f.bus`. */
-  start?(f: Faille): void;
-  /** Returns false when it could not be used (no cooldown then). */
-  use(f: Faille, point: Phaser.Math.Vector2, dir: Phaser.Math.Vector2): boolean;
-  update?(f: Faille, time: number, delta: number): void;
 }

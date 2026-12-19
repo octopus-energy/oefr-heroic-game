@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { FONTS, type FontKey } from "./fonts.gen";
 import { nextLang, setLang, tr } from "./i18n";
+import { onResize } from "./layout";
 import { playSfx } from "./sfx";
 
 /**
@@ -64,6 +65,52 @@ export function addLabel(
   style: LabelStyle = UI_TEXT,
 ): Label {
   return new Label(scene, x, y, text, style);
+}
+
+type DialoguePage = { text: string; prompt: string };
+
+export function addDialogue(
+  scene: Phaser.Scene,
+  name: string,
+  pages: [DialoguePage, ...DialoguePage[]],
+  onClose: () => void,
+): Phaser.GameObjects.GameObject[] {
+  const panel = scene.add
+    .rectangle(0, 0, 604, 132, 0x100030, 0.95)
+    .setStrokeStyle(2, 0x78e5ac)
+    .setInteractive({ useHandCursor: true });
+  const speaker = addLabel(scene, 0, 0, name, { color: 0x78e5ac }).setOrigin(0.5);
+  const body = addLabel(scene, 0, 0, pages[0].text, { scale: 2, align: "center" }).setOrigin(0.5);
+  const prompt = addLabel(scene, 0, 0, pages[0].prompt, { color: 0xffd23f }).setOrigin(0.5);
+  const dialogue = [panel, speaker, body, prompt];
+  onResize(scene, () => {
+    const x = Math.round(scene.scale.width / 2);
+    const y = scene.scale.height - 74;
+    panel.setPosition(x, y);
+    speaker.setPosition(x, y - 53);
+    body.setPosition(x, y);
+    prompt.setPosition(x, y + 53);
+  });
+  let index = 0;
+  const enter = Phaser.Input.Keyboard.Events.KEY_DOWN + "ENTER";
+  const advance = () => {
+    const next = pages[++index];
+    if (next) {
+      body.setText(next.text);
+      prompt.setText(next.prompt);
+      return;
+    }
+    scene.input.keyboard!.off(enter, onEnter);
+    for (const item of dialogue) item.setVisible(false);
+    panel.disableInteractive();
+    onClose();
+  };
+  const onEnter = (event: KeyboardEvent) => {
+    if (!event.repeat) advance();
+  };
+  scene.input.keyboard!.on(enter, onEnter);
+  panel.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, advance);
+  return dialogue;
 }
 
 /**

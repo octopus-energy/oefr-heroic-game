@@ -1,13 +1,12 @@
 // Plaines Brumeuses (Gaz): the arena, its trap, the Gaz family's monsters and
-// bosses, Méthis, le Chat Biométhane, and the arms unlocked here (Clé des Fées,
-// Bouclier-Feuille).
+// bosses, and Méthis, le Chat Biométhane.
 //
 // Exports SHEETS: type folder -> sheet key -> { img, frame, normal? }, merged
 // into the generator's table. Keys must be unique across all territories:
 // prefix arena-specific sheets with the territory id.
 //
 // Frame orders are mirrored by typed constants in src/faille/arenas/brumes.ts,
-// src/faille/enemies/gaz.ts, the companion and the tools: keep them in step.
+// src/faille/enemies/gaz.ts and the companion: keep them in step.
 
 import { Img, P, hex, rng, sheet, withAlpha } from "./core.mjs";
 
@@ -1085,173 +1084,6 @@ function slash(k) {
 }
 
 // -----------------------------------------------------------------------------
-// Clé des Fées: the ivy turret, 32x48, feet at y 44.
-// grow (4), idle sway (2), shoot (1), wilt (3)
-// -----------------------------------------------------------------------------
-
-function turret(i) {
-  const g = new Img(32, 48);
-  const mode = i < 4 ? "grow" : i < 6 ? "idle" : i === 6 ? "shoot" : "wilt";
-  const k = mode === "grow" ? i : mode === "idle" ? i - 4 : mode === "wilt" ? i - 7 : 0;
-  const h = mode === "grow" ? [0.25, 0.55, 0.85, 1][k] : 1;
-  const dead = mode === "wilt" ? k + 1 : 0;
-  const stem = dead ? (dead > 1 ? C.wiltDark : C.grassDark) : P.leafDark;
-  const leaf = dead ? (dead > 2 ? C.wilt : C.straw) : P.leaf;
-  const leafL = dead ? C.strawLight : P.leafLight;
-  const sway = mode === "idle" ? (k ? 1 : -1) : 0;
-  const droop = dead * 3;
-  const topY = 44 - 30 * h + droop;
-  for (const [dx, dy] of [
-    [-9, 1],
-    [8, 2],
-    [-5, 3],
-    [11, 0],
-  ])
-    g.thick(16, 43, 16 + dx * Math.min(1, h * 1.5), 44 + dy, 0.6, stem);
-  // twisted double vine trunk
-  for (let y = 44; y > topY; y--) {
-    const t = (44 - y) / 30;
-    const lean = sway * t + (dead ? t * dead * 2 : 0);
-    g.disc(16 + Math.sin(t * 7) * 2.5 + lean, y, 1.3, stem);
-    g.disc(16 + Math.sin(t * 7 + Math.PI) * 2.5 + lean, y, 1.1, leaf);
-  }
-  for (const [t, side] of [
-    [0.18, 1],
-    [0.32, -1],
-    [0.48, 1],
-    [0.62, -1],
-    [0.78, 1],
-  ]) {
-    if (t > h) continue;
-    const y = 44 - 30 * t + droop * t;
-    const x = 16 + side * 5.5 + sway * t;
-    g.ellipse(x, y + (dead ? 2 : 0), 4, 2, leaf);
-    g.line(x - side * 3, y, x + side * 2, y - 1, stem);
-    g.set(x - side, y - 1, leafL);
-  }
-  if (h >= 0.85) {
-    // the pod: a snapdragon in a collar of leaves, its mouth spits thorns
-    const hx = 16 + sway + dead * 2;
-    const hy = topY - 3;
-    const open = mode === "shoot";
-    for (const dx of [-5, 5]) g.ellipse(hx + dx, hy + 4, 4, 2, leaf);
-    const petal = dead ? C.wilt : P.primary;
-    const petalL = dead ? C.straw : P.pinkLight;
-    g.ellipse(hx, hy, 6, 5.5, petal);
-    for (const a of [-2.5, -1.57, -0.6])
-      g.disc(hx + Math.cos(a) * 5, hy + Math.sin(a) * 5, 2, petal);
-    g.ellipse(hx - 1.5, hy - 1.5, 3, 2.5, petalL);
-    g.ellipse(
-      hx + 3,
-      hy + 1.5,
-      open ? 3 : 2.4,
-      open ? 2.6 : 1,
-      open ? P.ink : dead ? C.wiltDark : P.pinkDark,
-    );
-    if (open) g.set(hx + 4, hy + 1, P.leafLight);
-    if (!dead) {
-      g.disc(hx - 2, hy - 1, 1, P.eye);
-      g.set(hx - 2, hy - 2, P.white);
-    }
-  }
-  g.outline(P.ink);
-  // a fairy glint above the pod
-  if (h >= 0.85 && !dead) {
-    g.set(16 + sway, topY - 10, P.sunLight);
-    g.set(15 + sway, topY - 10, P.sun);
-    g.set(16 + sway, topY - 11, P.sun);
-  }
-  return g;
-}
-
-// Thorn seed shot by the turret, 16x16 (2 frames)
-function thorn(k) {
-  const g = new Img(16, 16);
-  if (k === 0) {
-    g.thick(5, 8, 11, 8, 1, P.leafDark);
-    g.set(12, 8, P.leafLight);
-    g.set(4, 8, P.wood);
-  } else {
-    g.thick(5, 8, 11, 8, 1.2, P.leaf);
-    g.set(12, 8, P.white);
-  }
-  g.outline(P.ink);
-  return g;
-}
-
-// Ivy roots spreading around the turret, 48x16 decal
-function roots() {
-  const g = new Img(48, 16);
-  const r = rng(211);
-  for (let n = 0; n < 7; n++) {
-    let x = 24;
-    let y = 8;
-    const a = (n / 7) * Math.PI * 2;
-    for (let s = 0; s < 10 + r() * 8; s++) {
-      x += Math.cos(a) * 1.6 + (r() - 0.5);
-      y += Math.sin(a) * 0.7 + (r() - 0.5) * 0.5;
-      g.set(x, y, P.leafDark);
-      if (r() < 0.2) g.ellipse(x, y - 1, 1.4, 0.8, P.leaf);
-    }
-  }
-  return g;
-}
-
-// Bouclier-Feuille: a ring of leaves turning around Constantine, 48x48 (4 frames)
-function leafShield(k) {
-  const g = new Img(48, 48);
-  g.ring(24, 25, 19, 1, withAlpha(P.leafLight, 90));
-  for (let n = 0; n < 8; n++) {
-    const a = (n / 8) * Math.PI * 2 + (k / 4) * (Math.PI / 4);
-    const x = 24 + Math.cos(a) * 17;
-    const y = 25 + Math.sin(a) * 15;
-    const front = Math.sin(a) > 0;
-    g.ellipse(x, y, front ? 4 : 3, front ? 2.4 : 1.8, n % 2 ? P.leaf : P.leafDark);
-    g.line(x - 2, y, x + 2, y, P.leafDeep);
-    g.set(x - 1, y - 1, P.leafLight);
-  }
-  g.outline(P.ink);
-  return g;
-}
-
-// -----------------------------------------------------------------------------
-// Arm icons (16x16)
-// -----------------------------------------------------------------------------
-
-// Clé des Fées: a golden key wound with ivy
-function cleIcon() {
-  const g = new Img(16, 16);
-  g.ring(5, 5, 3.5, 1.5, P.sun);
-  g.thick(7, 7, 13, 13, 1, P.sun);
-  g.rect(10, 12, 2, 3, P.sun);
-  g.rect(12, 10, 3, 2, P.sun);
-  g.shade(P.sun, P.sunLight, P.sunDark, 1);
-  g.ellipse(9, 7, 1.8, 1, P.leaf);
-  g.ellipse(4, 9, 1.6, 0.9, P.leaf);
-  g.set(8, 10, P.leafDark);
-  g.set(11, 9, P.leafDark);
-  g.outline(P.ink);
-  g.set(4, 3, P.white);
-  return g;
-}
-
-// Bouclier-Feuille: a broad leaf as a shield
-function bouclierIcon() {
-  const g = new Img(16, 16);
-  g.ellipse(8, 8, 5.5, 6.5, P.leaf);
-  g.rect(7, 13, 2, 2, P.leafDark);
-  g.shade(P.leaf, P.leafLight, P.leafDark, 1);
-  g.line(8, 2, 8, 13, P.leafDeep);
-  for (const y of [5, 8, 11]) {
-    g.line(8, y, 5, y - 2, P.leafDark);
-    g.line(8, y, 11, y - 2, P.leafDark);
-  }
-  g.outline(P.ink);
-  g.set(5, 4, P.white);
-  return g;
-}
-
-// -----------------------------------------------------------------------------
 
 export const SHEETS = {
   tiles: {
@@ -1271,9 +1103,6 @@ export const SHEETS = {
     "methis-bubble": { img: sheet(range(2).map(healBubble), 2), frame: [16, 16] },
     "methis-cosy": { img: sheet(range(4).map(cosyBubble), 4), frame: [48, 48] },
     "methis-slash": { img: sheet(range(3).map(slash), 3), frame: [32, 32] },
-    "cle-thorn": { img: sheet(range(2).map(thorn), 2), frame: [16, 16] },
-    "cle-roots": { img: roots(), frame: [48, 16] },
-    "bouclier-leaves": { img: sheet(range(4).map(leafShield), 4), frame: [48, 48] },
   },
   enemies: {
     // move 0-3, swell 4-7, burst 8-13
@@ -1303,11 +1132,5 @@ export const SHEETS = {
   companions: {
     // idle 0-3, run 4-7, claw 8-10, cast 11
     methis: { img: sheet(range(12).map(methis), 4), frame: [32, 32], normal: "sprite" },
-    // grow 0-3, idle 4-5, shoot 6, wilt 7-9
-    "cle-turret": { img: sheet(range(10).map(turret), 5), frame: [32, 48], normal: "sprite" },
-  },
-  tools: {
-    "tool-cle": { img: cleIcon(), frame: [16, 16] },
-    "tool-bouclier": { img: bouclierIcon(), frame: [16, 16] },
   },
 };
