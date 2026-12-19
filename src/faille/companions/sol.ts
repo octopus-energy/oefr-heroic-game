@@ -1,11 +1,12 @@
 import Phaser from "phaser";
+import { companionHit } from "./hit";
 import { MARSH_FX } from "../arenas/goudron";
 import type { Companion, CompanionDef } from "../companion";
 import type { Enemy } from "../enemy";
 import type { Faille } from "../types";
 
 // Sol, le Chien Soleil: held captive in the Marais' Prison, rescued by
-// clearing his guards before the tar drains him. A short-haired golden dog
+// clearing his guards. A short-haired golden dog
 // with sunbeam ears; his tail glows when he is happy and he leaves a trail of
 // light when he runs. Attaquant: a very fast glowing bite, a dash at the
 // nearest enemy every 3 s, and the Éclat solaire, a cone of light that melts
@@ -13,24 +14,23 @@ import type { Faille } from "../types";
 // Marais' oil puddles before they well up (see the trap in arenas/goudron.ts).
 
 const SOL_TUNING = {
-  hp: 6,
   speed: 128,
   biteEvery: 420,
-  biteDamage: 1,
+  biteDamage: 0.875,
   /** Pétrole monsters (Visqueux and kin) take this much more. */
   tarBonus: 2,
   dashEvery: 3000,
   dashRange: [36, 150],
   dashSpeed: 330,
   dashMs: 240,
-  dashDamage: 2,
+  dashDamage: 1.75,
   cooldown: 12_000,
   cone: { range: 140, half: 0.55 },
   dazzleMs: 2000,
-  coneDamage: 1,
+  coneDamage: 0.875,
 };
 
-/** Ground kinds his light melts (the same as the Lanterne Solaire). */
+/** Ground kinds his light melts. */
 const MELTS = new Set(["tar", "mud"]);
 const PETROLE = new Set(["visqueux", "cracheur", "grosseFlaque", "flaquette", "grandGluant"]);
 const GOLD = 0xffd23f;
@@ -52,7 +52,7 @@ function damageFor(e: Enemy, base: number): number {
 }
 
 function bite(c: Companion, f: Faille, e: Enemy, dmg: number): void {
-  f.hitEnemy(e, damageFor(e, dmg), new Phaser.Math.Vector2(e.x - c.x, e.y - c.y).normalize());
+  companionHit(f, e, damageFor(e, dmg), new Phaser.Math.Vector2(e.x - c.x, e.y - c.y).normalize());
   f.fx.sparks.explode(3, e.x, e.y);
   f.flash(e.x, e.y, GOLD, 50, 1.2, 140);
 }
@@ -66,7 +66,6 @@ export const SOL: CompanionDef = {
   body: [14, 8, 9, 20],
   shadow: [18, 11],
   light: [GOLD, 64, 0.7],
-  hp: SOL_TUNING.hp,
   speed: SOL_TUNING.speed,
   range: 16,
   every: SOL_TUNING.biteEvery,
@@ -192,7 +191,7 @@ function eclat(c: Companion, f: Faille): void {
   for (const e of f.enemies()) {
     if (!inCone(e.x, e.y)) continue;
     e.dazzledUntil = now + SOL_TUNING.dazzleMs;
-    f.hitEnemy(e, damageFor(e, SOL_TUNING.coneDamage));
+    companionHit(f, e, damageFor(e, SOL_TUNING.coneDamage));
     f.fx.sparks.explode(4, e.x, e.y - 6);
   }
   // the tar melts away in the light

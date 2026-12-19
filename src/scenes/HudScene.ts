@@ -1,25 +1,16 @@
 import Phaser from "phaser";
 import type { PickupKind } from "../sprites";
 import { onResize } from "../layout";
-import { cycleVolume, playSfx, soundPrefs } from "../sfx";
+import { cycleVolume, soundPrefs } from "../sfx";
 import { tr } from "../i18n";
-import type { ToolId } from "../territories";
 import { drawMinimap, minimapSize, type MinimapView } from "./hud/minimap";
-import { addLabel, HINT_TEXT, type Label } from "../ui";
-
-export interface HudTool {
-  id: ToolId;
-  key: number;
-  name: string;
-  locked: boolean;
-  /** Recharge, 0..1 (1 = ready). */
-  ready: number;
-}
+import { addDialogue, addLabel, HINT_TEXT, type Label } from "../ui";
 
 export interface HudState {
   territory: string;
   /** The run flow's line: "Vague 2/3", or the room's name. */
   label: string;
+  countdown: number | null;
   /** Rooms of the level map, null for a single arena. */
   minimap: MinimapView | null;
   hp: number;
@@ -29,21 +20,19 @@ export interface HudState {
   seedMax: number;
   loot: Record<PickupKind, number>;
   buffs: string[];
-  tools: HudTool[];
   /** Assaut d'équipe gauge, 0..1. */
   assault: number;
-  /** Team order, when there is a team. */
-  order: string | null;
   boss: { name: string; hp: number; hpMax: number } | null;
   /** The touch overlay draws its own buttons. */
   touch: boolean;
 }
 
 const SLOT = 20;
-/** The level map's right edge, from the screen's: the touch arm buttons take a column there. */
+/** The level map's right edge, from the screen's: touch buttons take a column there. */
 const MINIMAP_AT = { top: 50, margin: 8, touchMargin: 52 };
-/** The sound button, right of the Graine-Lumière bar (clear of the touch buttons on the right). */
-const SOUND_BUTTON = { x: 184, y: 18, w: 18, h: 14 };
+const HUD_LINE = { margin: 8, top: 6 };
+const SOUND_BUTTON = { w: 18, h: 14 };
+export const SOUND_INSET = HUD_LINE.margin + SOUND_BUTTON.w;
 
 // Runs on top of the Faille Noire, on its own camera, so the world camera's
 // filters (bloom, grade, vignette) never blur the interface.
@@ -53,12 +42,10 @@ export class HudScene extends Phaser.Scene {
   private status!: Label;
   private banner!: Label;
   private bossName!: Label;
-  private orderText!: Label;
   private bars!: Phaser.GameObjects.Graphics;
   private hint!: Label;
-  private icons: Phaser.GameObjects.Image[] = [];
-  private keys: Label[] = [];
-  private choice: Phaser.GameObjects.Container | null = null;
+  private launcher!: Phaser.GameObjects.Image;
+  private click!: Label;
   private fiche: Phaser.GameObjects.Container | null = null;
   private pending: [string, number] | null = null;
   /** False until create() has run: Game calls in right after launching, before it does. */
@@ -67,6 +54,7 @@ export class HudScene extends Phaser.Scene {
   private crosshair!: Phaser.GameObjects.Image;
   /** The crosshair replaces the system cursor (desktop, no dialog open). */
   private aiming = false;
+  private talking = false;
   private pointerIn = true;
 
   constructor() {
@@ -79,12 +67,13 @@ export class HudScene extends Phaser.Scene {
 
   create(): void {
     this.ready = false;
-    this.icons = [];
-    this.keys = [];
-    this.choice = this.fiche = null;
+    this.fiche = null;
     this.aiming = false;
+    this.talking = false;
     this.pointerIn = true;
     this.bars = this.add.graphics();
+    this.launcher = this.add.image(0, 0, "tool-lance");
+    this.click = addLabel(this, 0, 0, tr("hudClick"), { ...HINT_TEXT, font: "font-tiny" });
     // drawn by the HUD so the world camera's filters and zoom never blur it
     this.crosshair = this.add
       .image(0, 0, "crosshair", 0)
@@ -98,20 +87,22 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(0)
       .setInteractive({ useHandCursor: true });
     sound.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => cycleVolume(this));
-    this.text = addLabel(this, 8, 6, "");
+    this.text = addLabel(this, HUD_LINE.margin, HUD_LINE.top, "");
     this.status = addLabel(this, 8, 34, "", { color: 0xffd23f });
     this.bossName = addLabel(this, 0, 0, "").setOrigin(0.5, 1);
-    this.orderText = addLabel(this, 0, 0, "").setOrigin(1, 0);
     this.banner = addLabel(this, 0, 0, "", { scale: 2, align: "center" })
       .setOrigin(0.5)
       .setAlpha(0);
     this.hint = addLabel(this, 0, 0, tr("hudHint"), HINT_TEXT).setOrigin(1, 1);
     onResize(this, () => {
-      this.soundRect.setTo(SOUND_BUTTON.x, SOUND_BUTTON.y, SOUND_BUTTON.w, SOUND_BUTTON.h);
+      this.soundRect.setTo(
+        this.scale.width - SOUND_INSET,
+        HUD_LINE.top,
+        SOUND_BUTTON.w,
+        SOUND_BUTTON.h,
+      );
       sound.setPosition(this.soundRect.x, this.soundRect.y);
       this.bossName.setPosition(this.scale.width / 2, 30);
-      this.orderText.setPosition(this.scale.width - 8, 34);
-      this.choice?.setPosition(this.scale.width / 2, this.scale.height / 2);
       this.banner.setPosition(this.scale.width / 2, this.scale.height / 2 - 50);
       this.hint.setPosition(this.scale.width - 8, this.scale.height - 6);
     });
@@ -125,8 +116,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   private updateCrosshair(touch: boolean): void {
-    // dialogs get the system cursor back, for their buttons
-    const aiming = !touch && !this.choice;
+    const aiming = !touch && !this.talking;
     if (aiming !== this.aiming) {
       this.aiming = aiming;
       this.input.setDefaultCursor(aiming ? "none" : "");
@@ -143,6 +133,14 @@ export class HudScene extends Phaser.Scene {
   /** True over the sound button, so the click doesn't also fire the Lance-Graines. */
   onButton(x: number, y: number): boolean {
     return this.sys.isActive() && this.soundRect.contains(x, y);
+  }
+
+  showRescue(name: string, text: string, resume: () => void): void {
+    this.talking = true;
+    addDialogue(this, name, [{ text, prompt: tr("rescueContinue") }], () => {
+      this.talking = false;
+      resume();
+    });
   }
 
   showBanner(text: string, hideAfter = 2200): void {
@@ -164,60 +162,33 @@ export class HudScene extends Phaser.Scene {
       this.tweens.add({ targets: this.banner, alpha: 0, delay: hideAfter, duration: 400 });
   }
 
-  /** A dialog with buttons (the palier: go on or go home). */
-  showChoice(title: string, options: string[], onPick: (i: number) => void): void {
-    this.hideChoice();
-    const { width, height } = this.scale;
-    const c = this.add.container(width / 2, height / 2);
-    const w = 260;
-    const h = 46 + options.length * 24;
-    const bg = this.add.graphics();
-    bg.fillStyle(0x100030, 0.88).fillRoundedRect(-w / 2, -h / 2, w, h, 6);
-    bg.lineStyle(1, 0xffd23f, 0.9).strokeRoundedRect(-w / 2, -h / 2, w, h, 6);
-    c.add(bg);
-    c.add(addLabel(this, 0, -h / 2 + 16, title, { color: 0xffd23f }).setOrigin(0.5));
-    options.forEach((label, i) => {
-      const y = -h / 2 + 42 + i * 24;
-      const text = addLabel(this, 0, y, label).setOrigin(0.5);
-      const btn = this.add
-        .rectangle(0, y, text.width + 16, 18, 0x2a1f4d)
-        .setInteractive({ useHandCursor: true });
-      btn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => onPick(i));
-      btn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => {
-        text.setColor(0xffd23f);
-        playSfx(this, "ui-click");
-      });
-      btn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => text.setColor(0xf0ffff));
-      c.add([btn, text]);
-    });
-    c.setScale(0.6).setAlpha(0);
-    this.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 220, ease: "Back.easeOut" });
-    this.choice = c;
-  }
-
-  hideChoice(): void {
-    this.choice?.destroy();
-    this.choice = null;
+  showCheckpoint(text: string): void {
+    const label = addLabel(this, -12, 12, text, { color: 0xffd23f }).setOrigin(1, 0.5);
+    this.slideCard(label.width + 24, 24, 0xffd23f).add(label);
   }
 
   /** The short card presenting a monster on its first appearance. */
   showFiche(name: string, text: string, texture: string): void {
-    this.fiche?.destroy();
-    const { width } = this.scale;
     const w = 230;
-    const c = this.add.container(width + w, 70);
     const body = addLabel(this, -w + 44, 20, text, { wrap: w - 52 });
     // the card grows with the description (bosses get two or three lines more)
     const h = Math.max(52, body.y + body.height + 6);
-    const bg = this.add.graphics();
-    bg.fillStyle(0x100030, 0.85).fillRoundedRect(-w, 0, w, h, 5);
-    bg.lineStyle(1, 0xf050f8, 0.9).strokeRoundedRect(-w, 0, w, h, 5);
-    c.add(bg);
+    const c = this.slideCard(w, h, 0xf050f8);
     // bosses are drawn big: shrink their portrait to fit the card
     const portrait = this.add.sprite(-w + 22, h / 2, texture, 0);
     c.add(portrait.setScale(Math.min(1, 40 / Math.max(portrait.width, portrait.height))));
     c.add(addLabel(this, -w + 44, 6, name, { color: 0xf050f8 }));
     c.add(body);
+  }
+
+  private slideCard(w: number, h: number, color: number): Phaser.GameObjects.Container {
+    this.fiche?.destroy();
+    const { width } = this.scale;
+    const c = this.add.container(width + w, 70);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x100030, 0.85).fillRoundedRect(-w, 0, w, h, 5);
+    bg.lineStyle(1, color, 0.9).strokeRoundedRect(-w, 0, w, h, 5);
+    c.add(bg);
     this.fiche = c;
     this.tweens.chain({
       targets: c,
@@ -227,13 +198,14 @@ export class HudScene extends Phaser.Scene {
       ],
       onComplete: () => c.destroy(),
     });
+    return c;
   }
 
   override update(): void {
     const s = this.source?.();
     if (!s) return;
     const { width, height } = this.scale;
-    this.hint.setVisible(!s.touch);
+    this.hint.setVisible(!s.touch && !this.talking);
     this.text.setText(
       tr("hudLine", {
         territory: s.territory,
@@ -243,7 +215,6 @@ export class HudScene extends Phaser.Scene {
       }),
     );
     this.status.setText(s.buffs.join("  "));
-    this.orderText.setText(s.order ? tr("hudOrder", { order: s.order }) : "");
 
     const g = this.bars.clear();
     // Constantine: pink pips (Coral mascot colour), with a bevel
@@ -257,6 +228,12 @@ export class HudScene extends Phaser.Scene {
       } else {
         g.fillStyle(0x2a1f4d).fillRect(x + 1, 22, 8, 7);
       }
+    }
+    if (s.countdown !== null && s.countdown > 0) {
+      const x = 14 + s.hpMax * 11;
+      g.fillStyle(0x100030).fillRect(x, 22, 78, 7);
+      g.fillStyle(0x2a1f4d).fillRect(x + 1, 23, 76, 5);
+      g.fillStyle(s.countdown < 0.2 ? 0xffd23f : 0x55e6d2).fillRect(x + 1, 23, 76 * s.countdown, 5);
     }
     // Graine-Lumière bar
     if (s.seedHp !== null) this.drawSeedBar(g, 14 + s.hpMax * 11, s.seedHp, s.seedMax);
@@ -279,28 +256,17 @@ export class HudScene extends Phaser.Scene {
       g.fillStyle(0xf050f8).fillRect(bx, 33, (bw * Math.max(0, s.boss.hp)) / s.boss.hpMax, 5);
     }
 
-    // arms and the Assaut gauge, bottom centre (the touch overlay has its own buttons)
-    const tools = s.touch ? [] : s.tools.filter((t) => !t.locked);
-    this.syncIcons(tools);
-    const total = (tools.length + 1) * SLOT;
-    const tx = width / 2 - total / 2;
-    const ty = height - 44;
-    ["lance", ...tools.map((t) => t.id)].forEach((_, i) => {
-      const x = tx + i * SLOT;
-      const t = i > 0 ? tools[i - 1]! : null;
-      g.fillStyle(0x100030, 0.8).fillRect(x, ty, SLOT - 2, SLOT - 2);
-      if (t && t.ready < 1) {
-        // recharge shade drains from the top
-        g.fillStyle(0x100030, 0.7).fillRect(x, ty, SLOT - 2, (SLOT - 2) * (1 - t.ready));
-      }
-      g.lineStyle(1, t && t.ready >= 1 ? 0xffd23f : 0x5e4d7d).strokeRect(x, ty, SLOT - 2, SLOT - 2);
-      this.icons[i]!.setPosition(x + (SLOT - 2) / 2, ty + (SLOT - 2) / 2).setAlpha(
-        t && t.ready < 1 ? 0.45 : 1,
-      );
-      this.keys[i]!.setPosition(x + 1, ty - 1).setText(t ? String(t.key) : tr("hudClick"));
-    });
+    this.launcher.setVisible(!s.touch);
+    this.click.setVisible(!s.touch);
     if (!s.touch) {
-      const ax = tx;
+      const x = width / 2 - SLOT / 2;
+      const ty = height - 44;
+      g.fillStyle(0x100030, 0.8).fillRect(x, ty, SLOT - 2, SLOT - 2);
+      g.lineStyle(1, 0x5e4d7d).strokeRect(x, ty, SLOT - 2, SLOT - 2);
+      this.launcher.setPosition(x + (SLOT - 2) / 2, ty + (SLOT - 2) / 2);
+      this.click.setPosition(x + 1, ty - 1);
+      const total = 80;
+      const ax = width / 2 - total / 2;
       const ay = ty + SLOT;
       g.fillStyle(0x100030, 0.8).fillRect(ax, ay, total - 2, 4);
       const full = s.assault >= 1;
@@ -352,20 +318,5 @@ export class HudScene extends Phaser.Scene {
       g.arc(cx + 4, cy, 3 + i * 3, -0.9, 0.9);
       g.strokePath();
     }
-  }
-
-  private syncIcons(tools: HudTool[]): void {
-    const want = tools.length + 1;
-    while (this.icons.length < want) {
-      this.icons.push(this.add.image(0, 0, "tool-lance"));
-      this.keys.push(addLabel(this, 0, 0, "", { ...HINT_TEXT, font: "font-tiny" }));
-    }
-    this.icons.forEach((img, i) => {
-      const on = i < want;
-      img.setVisible(on);
-      this.keys[i]!.setVisible(on);
-      if (on && i > 0) img.setTexture(`tool-${tools[i - 1]!.id}`);
-      else if (on) img.setTexture("tool-lance");
-    });
   }
 }

@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { companionHit } from "./hit";
 import { lit } from "../../fx/render";
 import { FX } from "../../sprites";
 import type { Companion, CompanionDef } from "../companion";
@@ -99,7 +100,7 @@ function collapse(f: Faille, x: number, y: number): void {
     const dy = (e.y + e.def.shadow[1] - y) / HOLE.ry;
     if (dx * dx + dy * dy > 1) continue;
     sink(f, e, e.def.rank ? HOLE.bossHoldMs : HOLE.holdMs);
-    f.hitEnemy(e, e.kind === "golem" ? HOLE.damage * 2 : HOLE.damage);
+    companionHit(f, e, e.kind === "golem" ? HOLE.damage * 2 : HOLE.damage);
   }
 }
 
@@ -130,7 +131,8 @@ function lobClod(c: Companion, f: Faille, target: Enemy): void {
       f.fx.sparks.explode(2, toX, toY);
       for (const e of f.enemies())
         if (Phaser.Math.Distance.Between(e.x, e.y, toX, toY) < CLOD.splash + e.width * 0.25)
-          f.hitEnemy(
+          companionHit(
+            f,
             e,
             e.kind === "golem" ? CLOD.vsGolem : CLOD.damage,
             new Phaser.Math.Vector2(e.x - fromX, e.y - fromY).normalize(),
@@ -148,7 +150,6 @@ export const TIEDE: CompanionDef = {
   body: [14, 8, 9, 22],
   shadow: [20, 11],
   light: [0xff7a2a, 56, 0.6],
-  hp: 5,
   speed: 100,
   range: 110,
   every: 1150,
@@ -187,8 +188,6 @@ export const TIEDE: CompanionDef = {
     c.vars.act = 2;
     c.vars.actAt = now;
     c.vars.actUntil = now + HOLE.digMs + HOLE.rumbleMs + 400;
-    // safe underground while she digs
-    c.hurtUntil = Math.max(c.hurtUntil, c.vars.actUntil);
     f.fx.dust.explode(8, c.x, c.y + 10);
     f.time.delayedCall(HOLE.digMs, () => {
       // the ground rumbles where it will give way

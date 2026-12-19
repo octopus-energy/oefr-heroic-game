@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { TERRITORY_ORDER } from "../../territories";
+import { territoryDef } from "../arenas";
+import { encounterFor, surgeFor } from "./encounters";
 import {
   generateLevel,
   type LevelPlan,
@@ -7,6 +10,11 @@ import {
   type TileRect,
 } from "./generate";
 import { RUN } from "./tuning";
+
+// Load the actual territory stamps without starting Phaser or its WebGL filters.
+vi.mock("phaser", () => ({ default: {} }));
+vi.mock("../../fx/shaders", () => ({}));
+vi.mock("../../ui", () => ({}));
 
 /** mulberry32: a small seeded generator with the RandomDataGenerator calls the level uses. */
 const rng = (seed: number): Rng => {
@@ -36,6 +44,53 @@ const full = (withPrison = true): LevelRequest => ({
   shape: { kind: "full" },
   withPrison,
   pieces: [],
+});
+
+it("gives Escarbilles twice as many turns as Golems from the first mine room onward", () => {
+  const def = territoryDef("cendres", false);
+  if (def.kind !== "level") throw new Error("Expected a mine level");
+  const { family } = def;
+  for (const wave of [
+    encounterFor("combat", 1, 70, family, rng(1)),
+    encounterFor("combat", 2, 150, family, rng(2)),
+    encounterFor("elite", 4, 200, family, rng(3)),
+    surgeFor(family, rng(4)),
+  ]) {
+    expect(wave.spawns.filter((k) => k === "escarbille")).toHaveLength(2);
+    expect(wave.spawns.filter((k) => k === "golem")).toHaveLength(1);
+  }
+});
+
+it.each(TERRITORY_ORDER)("keeps late encounters and the final surge local to %s", (id) => {
+  const def = territoryDef(id, false);
+  if (def.kind !== "level") throw new Error(`${id} did not start a level`);
+  const { family } = def;
+  const local = [family.base, family.second];
+  for (const role of ["combat", "prison", "elite", "coeur"] as const) {
+    const wave = encounterFor(role, 5, 150, family, rng(42));
+    const allowed = [...local];
+    if (role === "elite") allowed.push(family.mini);
+    if (role === "coeur") allowed.push(family.champion);
+    expect(wave.spawns.every((kind) => allowed.includes(kind))).toBe(true);
+  }
+  expect(new Set(surgeFor(family, rng(42)).spawns)).toEqual(new Set(local));
+});
+
+it.each(TERRITORY_ORDER)("generates full and checkpoint runs for %s", (id) => {
+  const def = territoryDef(id, false);
+  if (def.kind !== "level") throw new Error(`${id} did not start a level`);
+  const { pieces } = def;
+  const run = gen({ ...full(), pieces }, 42);
+  expect(run.rooms.map((r) => r.role)).toEqual(
+    expect.arrayContaining(["combat", "prison", "tresor", "elite", "coeur"]),
+  );
+  const resumed = gen({ shape: { kind: "short", to: "coeur" }, withPrison: false, pieces }, 42);
+  expect(resumed.rooms.map((r) => r.role)).toEqual(["entree", "coeur"]);
+  for (const plan of [run, resumed]) {
+    const heart = plan.rooms.find((r) => r.role === "coeur")!;
+    expect(heart.pieces.map((p) => p.id)).toContain("dais");
+    if (id === "rouille") expect(heart.pieces.map((p) => p.id)).toContain("basin");
+  }
 });
 
 const inside = (t: TileRect, c: number, r: number): boolean =>
@@ -140,6 +195,31 @@ describe("generateLevel", () => {
         expect(room.bounds.h).toBe(room.floor.h + 4);
       }
     }
+  });
+
+  it("varies room sizes widely across small, large, wide and tall shapes", () => {
+    const areas: number[] = [];
+    let sawSmall = false;
+    let sawLarge = false;
+    let sawWide = false;
+    let sawTall = false;
+    for (let s = 1; s <= 30; s++) {
+      const plan = gen(full(), s);
+      for (const room of plan.rooms) {
+        const { w, h } = room.floor;
+        const area = w * h;
+        areas.push(area);
+        if (w <= RUN.roomShapes.small.max[0] && h <= RUN.roomShapes.small.max[1]) sawSmall = true;
+        if (w >= RUN.roomShapes.large.min[0] && h >= RUN.roomShapes.large.min[1]) sawLarge = true;
+        if (w >= RUN.roomShapes.wide.min[0] && h <= RUN.roomShapes.wide.max[1]) sawWide = true;
+        if (w <= RUN.roomShapes.tall.max[0] && h >= RUN.roomShapes.tall.min[1]) sawTall = true;
+      }
+    }
+    expect(sawSmall).toBe(true);
+    expect(sawLarge).toBe(true);
+    expect(sawWide).toBe(true);
+    expect(sawTall).toBe(true);
+    expect(Math.max(...areas) / Math.min(...areas)).toBeGreaterThanOrEqual(3);
   });
 
   it("keeps corridors short", () => {

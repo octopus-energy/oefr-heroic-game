@@ -1,21 +1,17 @@
 import type { LevelShape, RoomRole } from "./faille/level/generate";
-import {
-  TERRITORIES,
-  TERRITORY_ORDER,
-  type CompanionId,
-  type TerritoryId,
-  type ToolId,
-} from "./territories";
+import { TERRITORIES, TERRITORY_ORDER, type CompanionId, type TerritoryId } from "./territories";
 
 // The campaign, saved in the browser: which territories are open or freed,
 // the palier to resume from, the companions won and the banked loot.
 
 export interface Save {
   v: 1;
+  introSeen?: boolean;
   liberated: TerritoryId[];
   /** Last palier reached per territory (0, 2): waves resume after it. */
   palier: Partial<Record<TerritoryId, number>>;
   companions: CompanionId[];
+  selectedCompanion?: CompanionId;
   seve: number;
   eclat: number;
   /** Monsters already introduced by their fiche. */
@@ -47,22 +43,23 @@ export function loadSave(): Save {
   return fresh();
 }
 
-export function writeSave(save: Save): void {
+export function writeSave(save: Save): boolean {
   try {
     window.localStorage.setItem(KEY, JSON.stringify(save));
+    return true;
   } catch {
-    // ignore, as above
+    return false;
   }
 }
 
 /**
  * Test switches from the URL (the scenario's admin mode, dev builds only):
- *   ?territory=cendres&wave=11  jump straight into a wave-run territory at a wave
+ *   ?territory=cendres&wave=2   test a legacy arena (brumes, cendres, rouille)
  *   ?territory=goudron&room=prison  a level territory: Entrée, then that room
  *                               (elite|coeur|prison|tresor|combat), then the Élite and its
  *                               Cœur after it; the save keeps no palier from it
  *   &seed=abc                   replay a level's map
- *   &admin                      all arms and companions, Constantine invincible, N skips a wave
+ *   &admin                      all companions available, Constantine invincible, N skips a wave
  *   &reduce                     accessibility: softer control inversion and screen blur
  */
 const ROOM_TARGETS: RoomRole[] = ["elite", "coeur", "prison", "tresor", "combat"];
@@ -92,21 +89,20 @@ export function urlFlags(): UrlFlags {
 
 /** The first territory is open; each freed one opens the next. */
 export function isUnlocked(save: Save, t: TerritoryId): boolean {
-  // dev builds open every arena for testing
-  if (import.meta.env.DEV) return true;
   const i = TERRITORY_ORDER.indexOf(t);
   return i === 0 || save.liberated.includes(TERRITORY_ORDER[i - 1]!);
 }
 
-/** Arms open so far: those of every territory the player can enter. */
-export function unlockedTools(save: Save, admin: boolean): ToolId[] {
-  return TERRITORY_ORDER.filter((t) => admin || isUnlocked(save, t)).flatMap(
-    (t) => TERRITORIES[t].tools,
-  );
-}
-
 export function ownedCompanions(save: Save, admin: boolean): CompanionId[] {
   return admin ? TERRITORY_ORDER.map((t) => TERRITORIES[t].companion) : save.companions;
+}
+
+/** Older saves and first rescues default to the first companion won. */
+export function selectedCompanion(save: Save, admin: boolean): CompanionId | undefined {
+  const owned = ownedCompanions(save, admin);
+  return save.selectedCompanion && owned.includes(save.selectedCompanion)
+    ? save.selectedCompanion
+    : owned[0];
 }
 
 /** The run to start: a full level, or a short one straight to the Cœur after the checkpoint. */

@@ -661,10 +661,10 @@ function brumes(tier) {
 }
 
 // --- Mines de Cendres ------------------------------------------------------------
-// The coal galleries, hammers on anvils and embers in the dark: C phrygian
+// The coal galleries, an anvil and embers in the dark: C phrygian
 // dominant (C Db E F G Ab Bb, the scale of heat) in a limping 7/8 counted
-// 2+2+3, an eighth every 0.2 s, 14 bars (19.6 s). Low brass, taiko and the
-// anvil set the work rhythm; the hammers and toms speed up with the tiers.
+// 2+2+3, an eighth every 0.2 s, 14 bars (19.6 s). Low brass and taiko set
+// the work rhythm; toms and shaker join in as the tiers rise.
 
 const CENDRES_EIGHTH = 0.2;
 const CENDRES_BARS = 14;
@@ -686,6 +686,25 @@ const CENDRES_CHORDS = [
   ["C2", ["C3", "E3", "G3"]],
   ["Bb1", ["Bb2", "Db3", "F3"]],
   ["Db2", ["Db3", "F3", "Ab3"]],
+];
+
+/** The calm flute hints at the brass theme, leaving space for the plucked strings. */
+const CENDRES_FLUTE = [
+  [0, "C4", 4],
+  [4, "E4", 6],
+  [14, "Db4", 6],
+  [21, "C4", 5],
+  [30, "E4", 5],
+  [35, "G4", 6],
+  [42, "Ab4", 4],
+  [46, "C5", 3],
+  [49, "Ab4", 5],
+  [56, "G4", 7],
+  [67, "E4", 3],
+  [70, "F4", 5],
+  [77, "E4", 6],
+  [84, "F4", 4],
+  [91, "Db4", 7],
 ];
 
 /** The brass from tier 2: [eighth, note, eighths]. Tier 3 doubles it an octave up. */
@@ -730,11 +749,12 @@ const CENDRES_MIX = {
   drone: 0.063,
   taiko: 0.6,
   anvil: 0.12,
+  strings: 0.24,
+  flute: 0.2,
   bass: 0.45,
   toms: 0.35,
   riff: 0.18,
   brass: 0.14,
-  hammer: 0.07,
   shaker: 0.35,
   lead: 0.08,
 };
@@ -762,6 +782,20 @@ function cendres(tier) {
       M.drone * g,
     );
 
+  // A single anvil strike on the last accent of the opening bar.
+  mix(out, clank(note("A5")), 4 * e8, M.anvil);
+
+  if (tier === 1) {
+    const rf = rng(503);
+    mix(
+      out,
+      line(total, e8, CENDRES_FLUTE, (f, sec) => flute(rf, f, sec)),
+      0,
+      M.flute,
+    );
+    mix(out, pluck(note("Ab4"), 1.4, 0.28), loop - e8, M.strings);
+  }
+
   const low = buf(total);
   const riff = buf(total);
   CENDRES_CHORDS.forEach(([root, notes], i) => {
@@ -771,10 +805,11 @@ function cendres(tier) {
       mix(out, tom(rt, 55, 0.3), t0 + a * e8, M.taiko * (a === 0 ? 1 : 0.65));
       mix(low, bass(f, (a === 4 ? 3 : 2) * e8 * 0.9), t0 + a * e8, 1);
     }
-    // the anvil on the last group, a hammer answering every other bar
-    mix(out, clank(note("A5")), t0 + 4 * e8, M.anvil);
-    if (i % 2) mix(out, clank(note("E5")), t0 + 5 * e8, M.anvil * 0.6);
-    if (tier >= 2) {
+    if (tier === 1) {
+      notes.forEach((n, j) => {
+        mix(out, pluck(note(n) * 2, 1.4, 0.28), t0 + CENDRES_ACCENTS[j] * e8, M.strings);
+      });
+    } else {
       for (const [e, semi] of CENDRES_RIFF.entries())
         if (semi !== null) mix(riff, tarBass(f * 2 * 2 ** (semi / 12), e8 * 0.9), t0 + e * e8, 1);
       for (const [e, fr] of [
@@ -787,15 +822,8 @@ function cendres(tier) {
       for (const n of notes) mix(out, horn(note(n), e8 * 1.2), t0, M.brass * 0.4);
     }
     if (tier >= 3)
-      for (let k = 0; k < 14; k++) {
-        mix(
-          out,
-          clank(note(k % 2 ? "C6" : "G5")),
-          t0 + (k * e8) / 2,
-          M.hammer * (k % 4 === 0 ? 1 : 0.5),
-        );
+      for (let k = 0; k < 14; k++)
         mix(out, jingle(rh), t0 + (k * e8) / 2, M.shaker * (k % 2 ? 0.5 : 1));
-      }
   });
   mix(out, low, 0, M.bass);
   mix(out, tier >= 3 ? drive(riff, 2.5) : riff, 0, M.riff);

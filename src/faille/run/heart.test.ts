@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EnemyKind } from "../enemies";
 import type { Enemy } from "../enemy";
+import { RUN } from "../level/tuning";
 import type { LevelRoom, LevelTerritoryDef } from "../level/types";
 import { FAILLE_EVENTS } from "../types";
 import type { RunHost } from "./types";
 
 // Phaser can't load under Node (it needs a window). Heart only uses it to draw the
-// tether, which these fakes never ask for (no Graine sprite), and Burst reaches the
-// monster tables through rollElite: both stand in for the real thing here.
+// tether and rooting ring, which these fakes never ask for (no Graine sprite), and Burst
+// reaches the monster tables through rollElite: both stand in for the real thing here.
 vi.mock("phaser", () => ({ default: {} }));
 vi.mock("./elite", () => ({ rollElite: () => false }));
 
@@ -18,7 +19,6 @@ const FAMILY = {
   second: "cracheur",
   mini: "grosseFlaque",
   champion: "grandGluant",
-  previous: [],
 } as const satisfies LevelTerritoryDef["family"];
 
 /** A fake Game scene: monsters appear as soon as they're spawned, timers wait for `fire()`. */
@@ -57,12 +57,19 @@ function fakeHost() {
     faille,
     over: false,
     spawned: [] as EnemyKind[],
+    lightLevels: [] as number[],
     spawn(kind: EnemyKind) {
       this.spawned.push(kind);
       enemies.push(enemy(kind));
     },
     rising: () => 0,
     openGraine: vi.fn(),
+    setGraineLight: vi.fn((p: number) => {
+      host.lightLevels.push(p);
+    }),
+    banishEnemies: vi.fn(() => {
+      for (const e of enemies) e.destroy();
+    }),
     liberate: vi.fn(),
     sfx: () => {},
   };
@@ -88,10 +95,15 @@ const room = {
   area: {},
 } as unknown as LevelRoom;
 
-/** Enough frames, far enough apart, for the whole queue to rise. */
-const play = (heart: { update(t: number): void }, from: number): number => {
+/** Steps `heart.update` by `step` ms `frames` times. */
+const play = (
+  heart: { update(t: number): void },
+  from: number,
+  frames = 40,
+  step = 1000,
+): number => {
   let t = from;
-  for (let i = 0; i < 40; i++) heart.update((t += 1000));
+  for (let i = 0; i < frames; i++) heart.update((t += step));
   return t;
 };
 
@@ -111,20 +123,83 @@ describe("Heart", () => {
     heart.start();
   });
 
-  it("frees the Graine once the champion is purified, then liberates once the surge is held", () => {
+  it("slowly lights up the Graine after the champion falls, then banishes remaining enemies at full light", () => {
     let t = play(heart, 0);
     expect(fake.host.spawned.at(-1)).toBe(FAMILY.champion);
     expect(fake.host.openGraine).not.toHaveBeenCalled();
+
     fake.purifyAll();
     expect(fake.host.openGraine).toHaveBeenCalledOnce();
+    expect(fake.host.setGraineLight).toHaveBeenCalledWith(0);
+
     fake.fire();
-    const surge = fake.host.spawned.length;
-    t = play(heart, t);
-    expect(fake.host.spawned.length).toBeGreaterThan(surge);
-    expect(fake.host.spawned.slice(surge)).not.toContain(FAMILY.champion);
+    const surgeStart = t + 1000;
+    heart.update(surgeStart);
+    // Halfway through rooting: light is partial, enemies are still alive, not yet liberated.
+    const mid = surgeStart + RUN.heart.rootMs / 2;
+    heart.update(mid);
+    expect(fake.host.lightLevels.at(-1)).toBeCloseTo(0.5, 2);
+    expect(fake.enemies().length).toBeGreaterThan(0);
+    expect(fake.host.banishEnemies).not.toHaveBeenCalled();
     expect(fake.host.liberate).not.toHaveBeenCalled();
+
+    // Full light reached while enemies remain: they are banished and the territory is freed.
+    heart.update(surgeStart + RUN.heart.rootMs);
+    expect(fake.host.lightLevels.at(-1)).toBe(1);
+    expect(fake.host.banishEnemies).toHaveBeenCalledOnce();
+    expect(fake.enemies()).toHaveLength(0);
+    expect(fake.host.liberate).toHaveBeenCalledOnce();
+  });
+
+  it("paces arrivals across rotations while enemies are still alive", () => {
+    const t = play(heart, 0);
     fake.purifyAll();
-    heart.update(t + 1000);
+    fake.fire();
+    heart.update(t);
+    for (let i = 1; i <= 5; i++) {
+      const due = t + i * RUN.heart.spawnEveryMs;
+      heart.update(due - 1);
+      expect(fake.enemies()).toHaveLength(i - 1);
+      heart.update(due);
+      expect(fake.enemies()).toHaveLength(i);
+    }
+  });
+
+  it("shortens only the remaining wait once per clear, not on every empty frame", () => {
+    const t = play(heart, 0);
+    fake.purifyAll();
+    fake.fire();
+    heart.update(t);
+    const first = t + RUN.heart.spawnEveryMs;
+    heart.update(first);
+    fake.purifyAll();
+    const clear = first + 600;
+    heart.update(clear);
+    heart.update(clear + 100);
+    heart.update(clear + 799);
+    expect(fake.enemies()).toHaveLength(0);
+    heart.update(clear + 800);
+    expect(fake.enemies()).toHaveLength(1);
+  });
+
+  it("keeps surge pressure until full light even if the player clears enemies early", () => {
+    const t = play(heart, 0);
+    fake.purifyAll();
+    fake.fire();
+    const surgeStart = t + 1000;
+    // Clear the first arrival well before rootMs elapses.
+    let now = surgeStart;
+    heart.update(now);
+    for (let i = 0; i < 20; i++) {
+      now += 100;
+      heart.update(now);
+    }
+    fake.purifyAll();
+    // Next frame is still before rootMs: should not liberate early.
+    heart.update(now + 100);
+    expect(fake.host.liberate).not.toHaveBeenCalled();
+    // Reaching full light finishes the fight.
+    heart.update(surgeStart + RUN.heart.rootMs);
     expect(fake.host.liberate).toHaveBeenCalledOnce();
   });
 
@@ -146,14 +221,17 @@ describe("Heart", () => {
     expect(fake.host.liberate).not.toHaveBeenCalled();
   });
 
-  it("skips the champion phase, then the surge, with admin N", () => {
-    let t = play(heart, 0);
+  it("skips the champion phase, then finishes rooting and banishes enemies, with admin N", () => {
+    const t = play(heart, 0);
     heart.skip();
     expect(fake.host.openGraine).toHaveBeenCalledOnce();
     fake.fire();
-    t = play(heart, t);
-    heart.skip();
     heart.update(t + 1000);
+    heart.update(t + 1000 + RUN.heart.spawnEveryMs);
+    expect(fake.enemies().length).toBeGreaterThan(0);
+    heart.skip();
+    expect(fake.host.banishEnemies).toHaveBeenCalledOnce();
+    expect(fake.enemies()).toHaveLength(0);
     expect(fake.host.liberate).toHaveBeenCalledOnce();
   });
 

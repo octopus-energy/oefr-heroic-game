@@ -6,8 +6,7 @@
 // Two fonts:
 // - "font-body": 5x7 capitals, 5-row lowercase with descenders, proportional. Every label,
 //   and the titles and banners at 2x.
-// - "font-tiny": 3x5 capitals only (lowercase folds to capitals), for the 6 px labels:
-//   the arm keys on the HUD and the arms listed on the map cards.
+// - "font-tiny": 3x5 capitals only (lowercase folds to capitals), for the 6 px labels.
 
 import { Img, P, sheet } from "./core.mjs";
 

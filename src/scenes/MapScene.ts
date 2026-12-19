@@ -1,23 +1,20 @@
 import Phaser from "phaser";
 import { COMPANIONS } from "../faille/companions";
-import { TOOLS } from "../faille/tools";
 import { onResize } from "../layout";
-import { isLevelTerritory } from "../faille/arenas";
-import { ELITE_PALIER, isUnlocked, loadSave, urlFlags, type Save } from "../progress";
+import {
+  loadSave,
+  ownedCompanions,
+  selectedCompanion,
+  urlFlags,
+  writeSave,
+  type Save,
+} from "../progress";
 import { playSfx } from "../sfx";
 import { FX } from "../sprites";
-import {
-  TERRITORIES,
-  TERRITORY_ORDER,
-  WAVES_PER_TERRITORY,
-  type TerritoryId,
-} from "../territories";
+import { TERRITORIES, TERRITORY_ORDER, type CompanionId, type TerritoryId } from "../territories";
 import { tr } from "../i18n";
-import { addLabel, addLangToggle, HINT_TEXT } from "../ui";
+import { addLabel, addLangToggle, HINT_TEXT, type Label } from "../ui";
 import type { TouchBinding, TouchScene } from "./TouchScene";
-
-// The map of the Faille Noire: the four territories along the rift, in the
-// order they are freed. A freed territory opens the next one and its arms.
 
 const CARD = { w: 136, h: 190, gap: 14, y: 84 };
 /** Backdrop width: wider than any landscape screen, so a resize never shows its edge. */
@@ -25,7 +22,8 @@ const SPAN = 2400;
 
 export class MapScene extends Phaser.Scene {
   private save!: Save;
-  private admin = false;
+  private owned!: CompanionId[];
+  private hint!: Label;
   private selected = 0;
   private cards: Phaser.GameObjects.Container[] = [];
   private frame!: Phaser.GameObjects.Graphics;
@@ -36,14 +34,17 @@ export class MapScene extends Phaser.Scene {
 
   create(): void {
     this.save = loadSave();
-    this.admin = urlFlags().admin;
+    const { admin } = urlFlags();
+    this.owned = ownedCompanions(this.save, admin);
+    const active = selectedCompanion(this.save, admin);
     this.cards = [];
-    // start on the first territory still to free
-    const next = TERRITORY_ORDER.findIndex((t) => !this.save.liberated.includes(t) && this.open(t));
-    this.selected = Math.max(0, next);
+    this.selected = Math.max(
+      0,
+      TERRITORY_ORDER.findIndex((t) => TERRITORIES[t].companion === active),
+    );
 
     const bg = this.add.graphics();
-    bg.fillGradientStyle(0x100030, 0x100030, 0x2a1f4d, 0x2a1f4d, 1).fillRect(0, 0, SPAN, SPAN);
+    bg.fillStyle(0x100030, 0.55).fillRect(0, 0, SPAN, SPAN);
     // the rift: a jagged crack running under the cards, glowing violet
     const crack = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
     const rnd = new Phaser.Math.RandomDataGenerator(["faille-map"]);
@@ -76,15 +77,15 @@ export class MapScene extends Phaser.Scene {
       tr("mapLoot", { seve: this.save.seve, eclat: this.save.eclat }),
       { color: 0xffd23f },
     ).setOrigin(0.5);
-    TERRITORY_ORDER.forEach((t) => this.addCard(t));
+    TERRITORY_ORDER.forEach((t) => this.addCard(t, TERRITORIES[t].companion === active));
     this.frame = this.add.graphics();
-    const hint = addLabel(this, 0, 0, tr("mapHint"), HINT_TEXT).setOrigin(1, 1);
+    this.hint = addLabel(this, 0, 0, tr("mapHint"), HINT_TEXT).setOrigin(1, 1);
     const total = TERRITORY_ORDER.length * CARD.w + (TERRITORY_ORDER.length - 1) * CARD.gap;
     onResize(this, () => {
       const { width, height } = this.scale;
       title.setX(width / 2);
       loot.setX(width / 2);
-      hint.setPosition(width - 8, height - 6);
+      this.hint.setPosition(width - 8, height - 6);
       this.cards.forEach((c, i) => c.setX(width / 2 - total / 2 + i * (CARD.w + CARD.gap)));
     });
 
@@ -96,31 +97,34 @@ export class MapScene extends Phaser.Scene {
     };
     for (const k of ["LEFT", "Q", "A"]) kb.on(E.KEY_DOWN + k, () => move(-1));
     for (const k of ["RIGHT", "D"]) kb.on(E.KEY_DOWN + k, () => move(1));
-    kb.on(E.KEY_DOWN + "ENTER", () => this.enter(TERRITORY_ORDER[this.selected]!));
-    kb.on(E.KEY_DOWN + "TAB", () => this.scene.start("Sanctuary"));
-    kb.addCapture("TAB");
+    kb.on(E.KEY_DOWN + "ENTER", () =>
+      this.choose(TERRITORIES[TERRITORY_ORDER[this.selected]!].companion),
+    );
+    kb.on(E.KEY_DOWN + "C", (event: KeyboardEvent) => {
+      if (!event.repeat) this.close();
+    });
 
     const touch = this.scene.get("Touch") as TouchScene;
+    this.scene.bringToTop();
     this.scene.bringToTop("Touch");
     const binding: TouchBinding = {
       swapLabel: tr("swapSanctuary"),
       aim: false,
-      onSwap: () => this.scene.start("Sanctuary"),
+      onSwap: () => this.close(),
+      ignore: (x, y) =>
+        this.cards.some(
+          (card) => x >= card.x && x <= card.x + CARD.w && y >= card.y && y <= card.y + CARD.h,
+        ),
     };
     touch.bind(binding);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => touch.unbind(binding));
     addLangToggle(this, 8, 6);
-    this.cameras.main.fadeIn(500, 16, 0, 48);
   }
 
-  private open(t: TerritoryId): boolean {
-    return this.admin || isUnlocked(this.save, t);
-  }
-
-  private addCard(t: TerritoryId): void {
+  private addCard(t: TerritoryId, active: boolean): void {
     const m = TERRITORIES[t];
-    const open = this.open(t);
-    const freed = this.save.liberated.includes(t);
+    const comp = COMPANIONS[m.companion];
+    const open = this.owned.includes(m.companion);
     const c = this.add.container(0, CARD.y);
     const bg = this.add.graphics();
     const tone = Phaser.Display.Color.IntegerToColor(m.color);
@@ -136,58 +140,35 @@ export class MapScene extends Phaser.Scene {
     bg.lineStyle(1, open ? m.color : 0x3a2e54, 1).strokeRoundedRect(0, 0, CARD.w, CARD.h, 6);
     c.add(bg);
     c.add(
-      addLabel(this, CARD.w / 2, 14, m.name, { align: "center", wrap: CARD.w - 12 })
+      addLabel(this, CARD.w / 2, 12, comp.name.split(",")[0]!, { scale: 2 })
         .setOrigin(0.5, 0)
         .setAlpha(open ? 1 : 0.5),
     );
-    c.add(
-      addLabel(this, CARD.w / 2, 44, m.family, { color: open ? 0xf0ffff : 0x5e4d7d }).setOrigin(
-        0.5,
-        0,
-      ),
-    );
-    const palier = this.save.palier[t] ?? 0;
-    const state = !open
-      ? tr("locked")
-      : freed
-        ? tr("freed")
-        : isLevelTerritory(t)
-          ? palier >= ELITE_PALIER
-            ? tr("resumeHeartShort")
-            : tr("reconquer")
-          : palier
-            ? tr("resumeWave", { wave: palier + 1, waves: WAVES_PER_TERRITORY })
-            : tr("reconquer");
+    const state = active ? tr("companionActive") : open ? tr("companionChoose") : tr("locked");
     c.add(
       addLabel(this, CARD.w / 2, CARD.h - 13, state, {
-        color: freed ? 0xa6f57e : open ? 0xffd23f : 0x5e4d7d,
+        color: active ? 0xa6f57e : open ? 0xffd23f : 0xa49fc8,
       }).setOrigin(0.5),
     );
-    // the companion waiting at wave 2, silhouetted until purified
-    const comp = COMPANIONS[m.companion];
-    const won = this.save.companions.includes(m.companion);
-    const pet = this.add.sprite(CARD.w / 2, 86, comp.texture).setScale(2);
+    // the captive companion, silhouetted until rescued
+    const pet = this.add.sprite(CARD.w / 2, 74, comp.texture).setScale(2);
     pet.play(comp.idle);
-    if (!won) pet.setTint(0x100030).setAlpha(open ? 0.8 : 0.3);
+    if (!open) pet.setTint(0x100030).setAlpha(0.8);
     c.add(pet);
     c.add(
-      addLabel(this, CARD.w / 2, 112, won ? comp.name.split(",")[0]! : "?", {
-        color: won ? 0xffd23f : 0x5e4d7d,
+      addLabel(this, CARD.w / 2, 148, m.name, {
+        ...HINT_TEXT,
+        align: "center",
+        wrap: CARD.w - 12,
       }).setOrigin(0.5),
     );
-    // arms gained when this territory opens
-    m.tools.forEach((id, i) => {
-      const ix = CARD.w / 2 + (i - (m.tools.length - 1) / 2) * 22;
-      c.add(this.add.image(ix, 134, `tool-${id}`).setAlpha(open ? 1 : 0.25));
-    });
     c.add(
-      addLabel(this, CARD.w / 2, 146, m.tools.map((id) => TOOLS[id].name).join("\n"), {
-        ...HINT_TEXT,
-        font: "font-tiny",
+      addLabel(this, CARD.w / 2, 101, tr(m.companion), {
+        wrap: CARD.w - 8,
         align: "center",
       })
         .setOrigin(0.5, 0)
-        .setAlpha(open ? 1 : 0.3),
+        .setAlpha(open ? 1 : 0.6),
     );
     if (!open) {
       const lock = this.add.graphics();
@@ -205,21 +186,29 @@ export class MapScene extends Phaser.Scene {
       this.selected = i;
     });
     c.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => {
-      if (this.selected === i) this.enter(t);
       this.selected = i;
+      this.choose(m.companion);
     });
     this.cards.push(c);
   }
 
-  private enter(t: TerritoryId): void {
-    if (!this.open(t)) {
+  private choose(id: CompanionId): void {
+    if (!this.owned.includes(id)) {
       this.cameras.main.shake(120, 0.004);
       playSfx(this, "ui-deny");
       return;
     }
-    playSfx(this, "ui-confirm");
-    this.cameras.main.fadeOut(400, 16, 0, 48);
-    this.time.delayedCall(420, () => this.scene.start("Game", { territory: t }));
+    if (!writeSave({ ...this.save, selectedCompanion: id })) {
+      this.hint.setText(tr("companionSaveFailed"));
+      playSfx(this, "ui-deny");
+      return;
+    }
+    playSfx(this, "companion-join");
+    this.close();
+  }
+
+  private close(): void {
+    this.scene.stop().resume("Sanctuary");
   }
 
   override update(time: number): void {

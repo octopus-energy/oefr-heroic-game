@@ -15,7 +15,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SOUNDS as ARMS } from "./sfx/arms.mjs";
+import { SOUNDS as COMPANIONS } from "./sfx/companions.mjs";
 import { edges, rng, SR } from "./sfx/core.mjs";
 import { SOUNDS as GAME } from "./sfx/game.mjs";
 import { SOUNDS as MUSIC } from "./sfx/music.mjs";
@@ -27,7 +27,7 @@ const OUT = join(ROOT, "public/assets/sfx");
 const TABLE_TS = join(ROOT, "src/sfx.gen.ts");
 const PEAK = 10 ** (-1 / 20);
 
-const SOUNDS = [...PLAYER, ...GAME, ...ARMS, ...TERRITORIES, ...MUSIC];
+const SOUNDS = [...PLAYER, ...GAME, ...COMPANIONS, ...TERRITORIES, ...MUSIC];
 
 const db = (x) => (x > 0 ? 20 * Math.log10(x) : -Infinity);
 

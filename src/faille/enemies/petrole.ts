@@ -575,14 +575,12 @@ function throwBomb(f: Faille, fromX: number, fromY: number, tx: number, ty: numb
     const r = GLUANT.bombRadius * 1.1;
     if (Phaser.Math.Distance.Between(tx, ty, f.player.x, f.player.y + 10) < r)
       f.hurtPlayer(1, { x: tx, y: ty });
-    for (const c of f.companions())
-      if (Phaser.Math.Distance.Between(tx, ty, c.x, c.y + 8) < r) c.hurt(1, f);
     // each bomb leaves a new puddle (that it can drink later)
     tarPuddle(f, tx, ty, 1.1, GLUANT.bombPuddleMs);
   });
 }
 
-/** A sticky tar puddle: kind "tar", so the Lanterne melts it and the Gluant drinks it. */
+/** A sticky tar puddle: kind "tar", so Sol melts it and the Gluant drinks it. */
 export function tarPuddle(f: Faille, x: number, y: number, scale: number, ms: number): GroundZone {
   const s = lit(
     f.scene.add

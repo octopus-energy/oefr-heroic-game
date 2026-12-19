@@ -2,16 +2,19 @@ import Phaser from "phaser";
 import type { Enemy } from "../enemy";
 import { encounterFor, surgeFor } from "../level/encounters";
 import type { Rng } from "../level/generate";
+import { RUN } from "../level/tuning";
 import type { LevelRoom, LevelTerritoryDef } from "../level/types";
 import { FAILLE_EVENTS, type WaveSpec } from "../types";
 import { Burst } from "./burst";
+import { rollElite } from "./elite";
 import type { RunHost } from "./types";
 
 // The Cœur, the last room of a level. The champion holds the Graine-Lumière
 // caged on its dais, bound to him by a dark tether: it can't be hurt, and the
 // fight is Constantine's alone. Purified by Mère Nature, the champion frees
-// it; then the territory's last surge comes for the Graine while it takes
-// root. If it holds, the territory is free.
+// it; then the Graine slowly lights up as its roots grow back while a surge of
+// monsters tries to extinguish it. Once it reaches full light, all remaining
+// enemies are purified and the territory is free.
 
 /** The beat between the Graine's freeing and the surge, ms. */
 const SURGE_BEAT = 2000;
@@ -19,6 +22,8 @@ const SURGE_BEAT = 2000;
 const FREED_BANNER_MS = 3600;
 /** The tether from the Graine to the champion: colours, width, pulse speed. */
 const TETHER = { dark: 0x1a0c28, glow: 0x8040a0, width: 5, pulse: 0.006 };
+/** The rooting ring around the Graine's dais: ellipse radii, vertical offset from sprite centre, segments. */
+const ROOTS_RING = { rx: 34, ry: 16, dy: 18, steps: 32 };
 /** The tether leaves the Graine's heart, this far above its feet sprite's centre, px. */
 const GRAINE_HEART = -6;
 
@@ -26,9 +31,14 @@ export class Heart {
   private state: "champion" | "surge" | "done" = "champion";
   private readonly fight: Burst;
   private tether: Phaser.GameObjects.Graphics | null = null;
+  private roots: Phaser.GameObjects.Graphics | null = null;
   private started = false;
   /** The surge's monsters are on their way (after the beat). */
-  private surging = false;
+  private surge: WaveSpec | null = null;
+  private nextSpawn = 0;
+  private waitingForClear = false;
+  /** Timestamp when the Graine started rooting (set on the first surge frame). */
+  private surgeStart: number | null = null;
   private readonly onPurify = (e: Enemy) => {
     if (e.def.rank === "champion") this.free(e.def.name);
   };
@@ -43,7 +53,7 @@ export class Heart {
   }
 
   get spec(): WaveSpec | null {
-    return this.fight.spec;
+    return this.surge ?? this.fight.spec;
   }
 
   /** The doors are closed: the champion and his escort rise. */
@@ -63,20 +73,45 @@ export class Heart {
 
   update(time: number): void {
     if (!this.started || this.state === "done") return;
-    this.drawTether(time);
-    const won = this.fight.update(time);
-    if (won && this.surging) {
-      this.state = "done";
-      this.host.liberate();
+    if (this.state === "champion") {
+      this.drawTether(time);
+      this.fight.update(time);
+      return;
     }
+    if (!this.surge) return;
+    if (this.surgeStart === null) {
+      this.surgeStart = time;
+      this.nextSpawn = time + RUN.heart.spawnEveryMs;
+    }
+    const progress = Math.min(1, (time - this.surgeStart) / RUN.heart.rootMs);
+    this.host.setGraineLight(progress);
+    this.drawRoots(progress, time);
+    if (progress >= 1) {
+      this.complete();
+      return;
+    }
+    if (this.waitingForClear && !this.host.rising() && !this.host.faille.enemies().length) {
+      this.waitingForClear = false;
+      this.nextSpawn -= Math.max(0, this.nextSpawn - time) * RUN.clearSpeedup;
+    }
+    if (time < this.nextSpawn) return;
+    if (!this.surge.spawns.length) this.surge = surgeFor(this.def.family, this.rng);
+    const kind = this.surge.spawns.pop()!;
+    this.host.spawn(kind, this.room.area, rollElite(this.surge, kind));
+    this.nextSpawn = time + RUN.heart.spawnEveryMs;
+    this.waitingForClear = true;
   }
 
-  /** Admin N: the champion phase ends as if he were purified, the surge as if it were held. */
+  /** Admin N: the champion phase ends as if he were purified, the surge as if the Graine reached full light. */
   skip(): void {
-    if (!this.started || (this.state === "surge" && !this.surging)) return;
-    const champion = this.champion();
-    this.fight.skip();
-    if (this.state === "champion") this.free(champion?.def.name ?? "le champion");
+    if (!this.started || this.state === "done" || (this.state === "surge" && !this.surge)) return;
+    if (this.state === "champion") {
+      const champion = this.champion();
+      this.fight.skip();
+      this.free(champion?.def.name ?? "le champion");
+      return;
+    }
+    this.complete();
   }
 
   private champion(): Enemy | undefined {
@@ -104,7 +139,34 @@ export class Heart {
     g.lineStyle(1 + pulse, TETHER.glow, 0.5 + pulse * 0.4).strokePoints(points);
   }
 
-  /** The champion is purified: the Graine is free, and the surge comes after a beat. */
+  /** Golden progress ring around the dais showing the Graine's roots growing back. */
+  private drawRoots(progress: number, time: number): void {
+    const g = this.roots?.clear();
+    const seed = this.host.faille.lightSeed;
+    if (!g || !seed) return;
+    const cx = seed.x;
+    const cy = seed.y + ROOTS_RING.dy;
+    const { rx, ry, steps } = ROOTS_RING;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 0.008);
+
+    const ringPoint = (t: number): Phaser.Math.Vector2 => {
+      const a = -Math.PI / 2 + t * Phaser.Math.TAU;
+      return new Phaser.Math.Vector2(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry);
+    };
+
+    const track = Array.from({ length: steps + 1 }, (_, i) => ringPoint(i / steps));
+    g.lineStyle(2, 0xffe090, 0.16).strokePoints(track, true);
+
+    if (progress <= 0) return;
+    const arcSteps = Math.max(2, Math.ceil(steps * progress));
+    const arc = Array.from({ length: arcSteps + 1 }, (_, i) =>
+      ringPoint((i / arcSteps) * progress),
+    );
+    g.lineStyle(4 + pulse, 0xffd23f, 0.35 + progress * 0.35).strokePoints(arc);
+    g.lineStyle(1.5, 0xfff8d0, 0.65 + progress * 0.35).strokePoints(arc);
+  }
+
+  /** The champion is purified: the Graine is free, starts lighting up, and the surge comes after a beat. */
   private free(name: string): void {
     if (this.state !== "champion") return;
     this.state = "surge";
@@ -114,10 +176,12 @@ export class Heart {
     this.tether?.destroy();
     this.tether = null;
     host.openGraine();
+    host.setGraineLight(0);
     const seed = f.lightSeed;
     if (seed) {
+      this.roots = f.scene.add.graphics().setDepth(seed.depth - 1);
       f.fx.leaves.explode(30, seed.x, seed.y);
-      f.flash(seed.x, seed.y, 0xffd27a, 260, 2.4, 1200);
+      f.flash(seed.x, seed.y, 0xffd27a, 180, 1.8, 900);
     }
     f.banner(
       `Mère Nature purifie ${name}...\nLa Graine-Lumière est libre !\nProtège-la le temps qu'elle reprenne racine.`,
@@ -125,10 +189,21 @@ export class Heart {
     );
     f.time.delayedCall(SURGE_BEAT, () => {
       if (host.over) return;
-      this.surging = true;
-      this.fight.start(surgeFor(this.def.family, this.rng), this.room);
-      for (const c of f.companions()) c.wave(f);
+      this.surge = surgeFor(this.def.family, this.rng);
+      this.surgeStart = null;
       host.sfx("wave-start");
     });
+  }
+
+  /** Full light reached: roots are back, remaining enemies are purified, and the territory is freed. */
+  private complete(): void {
+    if (this.state === "done") return;
+    this.state = "done";
+    this.roots?.destroy();
+    this.roots = null;
+    this.host.setGraineLight(1);
+    this.host.banishEnemies();
+    this.fight.skip();
+    this.host.liberate();
   }
 }

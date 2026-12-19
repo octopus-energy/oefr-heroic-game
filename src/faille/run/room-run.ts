@@ -18,17 +18,14 @@ import type { RunFlow, RunHost } from "./types";
 // A level of rooms and corridors, Enter-the-Gungeon style. Walking into a
 // fight room for the first time closes its root gates after a short beat and
 // raises its monsters; clearing it opens them again. The Élite is the
-// checkpoint: beaten, it saves the palier and offers to go home. The Prison
-// is a fight against the guards of the territory's captive companion, who
-// must be freed before the prison drains them. The Cœur is the champion's
+// checkpoint: beating it saves the palier. The Prison
+// is a fight to free the territory's captive companion. The Cœur is the champion's
 // fight for the caged Graine, then its last stand (Heart).
 
 /** The camera eases onto a locked room over this long, ms. */
 const CAMERA_LOCK_MS = 450;
 /** A companion brought in before the doors close lands this far inside the door, px. */
 const TEAM_INSIDE = 18;
-/** Spacing between companions brought in at the same door, px. */
-const TEAM_SPREAD = 14;
 /** How long the "room purified" banner stays, ms. */
 const CLEARED_BANNER_MS = 1500;
 
@@ -87,7 +84,7 @@ export class RoomRun implements RunFlow {
   private entering: LevelRoom | null = null;
   /** The room whose fight is on, doors closed. */
   private locked: LevelRoom | null = null;
-  /** The beaten Élite while its checkpoint choice is open. */
+  /** Safe to return with all loot until leaving the cleared Élite room. */
   private checkpoint: LevelRoom | null = null;
   private camTween: Phaser.Tweens.Tween | null = null;
 
@@ -165,12 +162,8 @@ export class RoomRun implements RunFlow {
     return { cols: level.width / T, rows: level.height / T, rooms };
   }
 
-  get choosing(): boolean {
+  get atCheckpoint(): boolean {
     return this.checkpoint !== null;
-  }
-
-  get captive(): Captive | null {
-    return this.prisoner?.held ? this.prisoner : null;
   }
 
   /** In the Entrée: Mère Nature's intro, the rooms around it wake. */
@@ -192,14 +185,17 @@ export class RoomRun implements RunFlow {
     );
   }
 
-  update(time: number): void {
+  get countdown(): number | null {
+    return this.fight.remaining;
+  }
+
+  update(time: number, delta: number): void {
     const { host, level } = this;
     if (!this.started || host.over) return;
     const f = host.faille;
     const feet = (f.player.body as Phaser.Physics.Arcade.Body).center;
     const at = level.roomAt(feet.x, feet.y);
-    // walking out of the Élite answers its checkpoint: Constantine goes on
-    if (this.checkpoint && !this.checkpoint.area.contains(feet.x, feet.y)) this.resolveCheckpoint();
+    if (this.checkpoint && !this.checkpoint.area.contains(feet.x, feet.y)) this.checkpoint = null;
     if (at && at !== level.current) {
       level.current = at;
       level.wake(at);
@@ -210,29 +206,15 @@ export class RoomRun implements RunFlow {
     if (!room) return;
     // the Cœur ends the run itself: the territory is freed once its surge is held
     if (room.role === "coeur") return this.heart?.update(time);
-    if (room.role === "prison") this.prisoner?.update(time);
-    if (this.fight.update(time)) this.cleared(room);
+    const before = this.countdown;
+    if (this.fight.update(time, delta)) this.cleared(room);
+    else if (before && this.countdown === 0) f.banner(tr("roomLastPush"), 1800);
   }
 
   skip(): void {
-    if (this.host.over || this.checkpoint || !this.locked) return;
+    if (this.host.over || !this.locked) return;
     if (this.locked.role === "coeur") this.heart?.skip();
     else this.fight.skip();
-  }
-
-  choose(goOn: boolean): void {
-    const { host } = this;
-    if (!this.checkpoint) return;
-    this.resolveCheckpoint();
-    host.sfx(goOn ? "ui-confirm" : "ui-click");
-    // going on: the way to the Cœur is open, nothing more to start here
-    if (!goOn) host.goHome(1);
-  }
-
-  /** The checkpoint prompt closes; going on needs nothing more, the way to the Cœur is open. */
-  private resolveCheckpoint(): void {
-    this.checkpoint = null;
-    this.host.hideChoice();
   }
 
   /** First steps into a room. */
@@ -274,7 +256,6 @@ export class RoomRun implements RunFlow {
         ),
         room,
       );
-    for (const c of f.companions()) c.wave(f);
     if (room.role === "elite" || room.role === "coeur") {
       const boss = this.spec?.spawns.map((k) => ENEMIES[k]).find((d) => d.rank);
       f.banner(`${tr(ROOM_NAME[room.role])}${boss ? `\n${boss.name} !` : ""}`);
@@ -298,17 +279,11 @@ export class RoomRun implements RunFlow {
     const a = room.area;
     const x = Phaser.Math.Clamp(door.c * T + T / 2, a.left + TEAM_INSIDE, a.right - TEAM_INSIDE);
     const y = Phaser.Math.Clamp(door.r * T + T / 2, a.top + TEAM_INSIDE, a.bottom - TEAM_INSIDE);
-    // spread along the wall the door is in
-    const along = door.side === "n" || door.side === "s" ? [1, 0] : [0, 1];
-    let n = 0;
-    for (const c of f.companions()) {
-      if (c.out || a.contains(c.x, c.y)) continue;
-      const k = (n % 2 ? -1 : 1) * Math.ceil(n / 2) * TEAM_SPREAD;
-      n++;
-      f.fx.leaves.explode(8, c.x, c.y);
-      (c.body as Phaser.Physics.Arcade.Body).reset(x + along[0]! * k, y + along[1]! * k);
-      f.fx.leaves.explode(8, c.x, c.y);
-    }
+    const c = f.companions()[0];
+    if (!c || a.contains(c.x, c.y)) return;
+    f.fx.leaves.explode(8, c.x, c.y);
+    (c.body as Phaser.Physics.Arcade.Body).reset(x, y);
+    f.fx.leaves.explode(8, c.x, c.y);
   }
 
   /** The view eases from where it is onto the room, then stays inside it. */
@@ -371,8 +346,9 @@ export class RoomRun implements RunFlow {
     this.level.doors.open(room);
     this.releaseCamera();
     f.bus.emit(FAILLE_EVENTS.ROOM_CLEARED, { role: room.role, depth: room.depth });
-    if (room.role === "prison" && this.prisoner?.held) {
+    if (room.role === "prison" && this.prisoner) {
       this.prisoner.free();
+      this.prisoner = null;
       host.sfx("wave-cleared");
       return;
     }
@@ -381,15 +357,14 @@ export class RoomRun implements RunFlow {
       host.sfx("wave-cleared");
       return;
     }
-    if (!this.trial) {
-      const { save, tid } = host;
-      save.palier[tid] = Math.max(save.palier[tid] ?? 0, ELITE_PALIER);
-      writeSave(save);
-    }
     this.checkpoint = room;
     host.sfx("palier");
-    host.showChoice(tr("checkpoint"), [tr("palierGoOn"), tr("palierGoHome")], (i) =>
-      this.choose(i === 0),
-    );
+    if (this.trial) {
+      host.showCheckpoint(tr("checkpointTrial"));
+    } else {
+      const { save, tid } = host;
+      save.palier[tid] = Math.max(save.palier[tid] ?? 0, ELITE_PALIER);
+      host.showCheckpoint(tr(writeSave(save) ? "checkpoint" : "checkpointFailed"));
+    }
   }
 }

@@ -195,6 +195,34 @@ export function critter(i) {
 const inMouth = (x, y) =>
   x >= 19 && x < 45 && y < 75 && (y >= 30 || Math.hypot(x + 0.5 - 32, y + 0.5 - 30) < 13);
 
+// The west arch faces into the plaza. Its far pillar recedes up and right;
+// the east arch mirrors the finished stonework and vortex together.
+const ARCH = { width: 0.625, height: 0.8, slope: 0.45 };
+
+function projectArch(face, k) {
+  const arch = new Img(64, 80);
+  for (let x = -19; x <= 19; x++) {
+    const sx = Math.floor(32 + (x + 0.5) / ARCH.width);
+    for (let y = 0; y < 64; y++) {
+      const sy = Math.floor((y + 0.5) / ARCH.height);
+      if (!face.alpha(sx, sy)) continue;
+      const px = 37 + x;
+      const py = 8 + y - Math.round(x * ARCH.slope);
+      const i = (sy * face.w + sx) * 4;
+      arch.set(px, py, face.d.subarray(i, i + 4));
+      // Extrude the exposed edges back into the wall, with lighter capstones.
+      const top = sy < 28 && !face.alpha(sx, sy - 3);
+      const side = sy >= 28 && sy % 8 < 2 ? P.stone : P.rimDark;
+      for (let d = 1; d <= 10; d++)
+        arch.set(px - d, py - Math.round(d / 2), top ? P.rimLight : side, "under");
+    }
+  }
+  arch.rect(36, 12, 2, 5, k ? P.rimDark : P.sunLight);
+  arch.rect(35, 14, 4, 1, k ? P.rimDark : P.sun);
+  arch.outline(P.ink);
+  return arch;
+}
+
 export function riftGate(k) {
   const g = new Img(64, 80);
   const rand = rng(71);
@@ -227,8 +255,6 @@ export function riftGate(k) {
   // keystone with a rune of the Graine-Lumière
   g.rect(28, 2, 8, 11, P.rimLight);
   g.rect(29, 3, 6, 9, P.rim);
-  g.rect(31, 5, 2, 5, k ? P.rimDark : P.sunLight);
-  g.rect(30, 7, 4, 1, k ? P.rimDark : P.sun);
   // moss and lichen in the joints
   for (let i = 0; i < 14; i++) {
     const x = between(4, 59);
@@ -250,8 +276,7 @@ export function riftGate(k) {
       if (inMouth(x, y)) g.set(x, y, i % 4 ? P.leafDark : P.error);
     }
   }
-  g.outline(P.ink);
-  return g;
+  return projectArch(g, k);
 }
 
 // The swirl inside an open Brèche (32x48, 4 frames), white so the game tints
@@ -262,8 +287,9 @@ export function riftSwirl(k) {
   const cy = 26;
   for (let y = 0; y < 48; y++) {
     for (let x = 0; x < 32; x++) {
-      const dx = (x + 0.5 - cx) / 13;
-      const dy = (y + 0.5 - cy) / 21;
+      const offset = x + 0.5 - cx;
+      const dx = offset / (13 * ARCH.width);
+      const dy = (y + 0.5 - cy + offset * ARCH.slope) / (21 * ARCH.height);
       const d = Math.hypot(dx, dy);
       if (d > 1) continue;
       // two spiral arms (half-turn symmetric), an eighth of a turn per frame

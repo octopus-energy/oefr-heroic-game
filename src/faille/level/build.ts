@@ -140,7 +140,8 @@ export function buildLevel(
       return this.current.area;
     },
     seedPos,
-    isOpen: (x, y) => map.isOpen(x, y),
+    // Swimmers cross harbour basins, but land spawns must stay on the quay.
+    isOpen: (x, y) => map.isOpen(x, y) && map.cell(Math.floor(x / T), Math.floor(y / T)) !== "~",
     roomAt: (x, y) => rooms.find((r) => r.area.contains(x, y)) ?? null,
     wake(room) {
       const near = new Set([room.id, ...room.doors.map((d) => d.to)]);

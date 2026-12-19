@@ -11,6 +11,7 @@ import type {
   SetPiece,
 } from "../level/types";
 import type { Faille, GroundZone, Trap } from "../types";
+import { dais } from "./dressing";
 
 // Marais de Goudron (Pétrole). « La fumée du Troll cache le soleil. » A tar
 // swamp under a smoky sky: black oily pools with a rainbow sheen, rotting
@@ -78,7 +79,6 @@ export const MARSH_FX = {
   sun: 3,
   fluff: 4,
   tarDrop: 5,
-  rain: 6,
 } as const;
 
 /** Frames of goudron-puddle.png: welling up, then active. */
@@ -104,27 +104,27 @@ export function onIslet(f: Faille, x: number, y: number): boolean {
 
 /**
  * How a room of the Marais is dressed, by its floor area (per 100 floor tiles;
- * a middle room has about 250). The pools are the marsh itself ("bog"), not
- * tar: they slow Constantine, the Lanterne doesn't melt them, the Gluant
+ * a middle room has about 150). The pools are the marsh itself ("bog"), not
+ * tar: they slow Constantine, Sol doesn't melt them, the Gluant
  * doesn't drink them.
  */
 const MARSH_DRESS = {
   /** Black water pools per 100 tiles, and their size range in px. */
-  pools: { per100: 1.5, w: [56, 100], h: [34, 54] },
+  pools: { per100: 0.6, w: [48, 76], h: [28, 44] },
   /** Speed multiplier in a pool. */
   bogSlow: 0.6,
   /** Reeds, cattails and lilies on each pool's rim. */
-  rim: [1, 3],
+  rim: [0, 2],
   /** Drowned trees per 100 tiles. */
-  trees: { per100: 1 },
+  trees: { per100: 0.45 },
   /** Loose props per 100 tiles (on top of the rims), drawn from PROP_WEIGHTS. */
-  props: { per100: 4.5 },
+  props: { per100: 1.8 },
   /** Lanterns on posts: the room's real lights. One, two in a room above `twoFrom` tiles; `nearCentre` px from the centre when it is kept clear. */
-  lanterns: { twoFrom: 220, radius: 240, intensity: 1.4, nearCentre: 96 },
+  lanterns: { twoFrom: 170, radius: 280, intensity: 1.55, nearCentre: 84 },
   /** One rusty pipe on the north bank per this many tiles of wall. */
-  pipeEvery: 8,
+  pipeEvery: 12,
   /** Will-o'-wisps: over this share of the pools, at most `max` a room. */
-  wisps: { share: 0.5, max: 2 },
+  wisps: { share: 0.5, max: 1 },
   /** Kept free around the centre of rooms that use it (start, gift, cage), px. */
   centreClear: 60,
   /** Kept free from the room's edges, px. */
@@ -709,9 +709,6 @@ const BOARDWALK_POOLS: [c: number, r: number, w: number, h: number][] = [
   [6.1, 3.2, 46, 40],
 ];
 
-/** The Graine-Lumière's dais, in the middle of the Cœur. */
-const DAIS_STAMP = ["....", "....", "...."];
-
 const pieceDressing = (
   scene: Phaser.Scene,
   ctx: DressContext,
@@ -724,22 +721,7 @@ const pieceDressing = (
 
 const MARSH_PIECES: SetPiece[] = [
   // the dais goes first: the other pieces of the Cœur are placed around it
-  {
-    id: "dais",
-    stamp: DAIS_STAMP,
-    roles: ["coeur"],
-    required: ["coeur"],
-    anchor: "center",
-    build: (scene, at) => {
-      lit(
-        scene.add
-          .image(at.x + 2 * T, at.y + 1.5 * T + 2, "dais")
-          .setOrigin(0.5, 0.62)
-          .setDepth(2),
-      );
-      return {};
-    },
-  },
+  dais(),
   {
     id: "islets",
     stamp: ISLETS_STAMP,
@@ -754,8 +736,8 @@ const MARSH_PIECES: SetPiece[] = [
   {
     id: "pump",
     stamp: PUMP_STAMP,
-    roles: ["combat", "prison", "tresor", "elite", "coeur"],
-    max: 2,
+    roles: ["combat", "elite"],
+    max: 1,
     build: (scene, at, ctx) =>
       pieceDressing(scene, ctx, (m) => {
         const x = at.x + 2 * T;
@@ -782,8 +764,8 @@ const MARSH_PIECES: SetPiece[] = [
   {
     id: "boardwalk",
     stamp: BOARDWALK_STAMP,
-    roles: "any",
-    max: 2,
+    roles: ["combat"],
+    max: 1,
     build: (scene, at, ctx) =>
       pieceDressing(scene, ctx, (m) => {
         for (const [c, r, w, h] of BOARDWALK_POOLS) m.pool(at.x + c * T, at.y + r * T, w, h);
@@ -810,7 +792,7 @@ const CAGE = {
   meltMs: 900,
 };
 
-function tarCage(scene: Phaser.Scene, x: number, y: number) {
+export function tarCage(scene: Phaser.Scene, x: number, y: number) {
   const feet = y + CAGE.feet;
   const pool = scene.add.image(x, feet, "decor", DECOR.tarPuddle).setScale(2.4, 1.6).setDepth(1.6);
   lit(pool);
@@ -866,7 +848,7 @@ function tarCage(scene: Phaser.Scene, x: number, y: number) {
 
 /** The fog over the whole map, rooms and corridors, so it never seams at a room's edge. */
 function marshSky(scene: Phaser.Scene, width: number, height: number, webgl: boolean): void {
-  if (webgl) addFog(scene, 0, 0, width, height, 0.3).setDepth(DEPTH.fog);
+  if (webgl) addFog(scene, 0, 0, width, height, 0.2).setDepth(DEPTH.fog);
 }
 
 // -----------------------------------------------------------------------------
@@ -905,7 +887,7 @@ function createPuddleTrap(f: Faille): Trap {
     return null;
   };
 
-  const sol = (): Companion | undefined => f.companions().find((c) => c.def.id === "sol" && !c.out);
+  const sol = (): Companion | undefined => f.companions().find((c) => c.def.id === "sol");
 
   const well = (): void => {
     const lvl = (f.trapLevel - 0.25) / 0.75;
@@ -981,16 +963,15 @@ function createPuddleTrap(f: Faille): Trap {
 
 export const GOUDRON: LevelTerritoryDef = {
   kind: "level",
-  ambient: 0x706c86,
-  camera: { bloom: 0.45, vignette: 0.42 },
-  voidColor: 0x07040e,
+  ambient: 0x9c98b4,
+  camera: { bloom: 0.45, vignette: 0.24 },
+  voidColor: 0x110c1c,
   anims: [
     ["goudron-reeds", "goudron-props", [MARSH_PROP.reeds, MARSH_PROP.reeds + 1], 2, -1],
     ["goudron-cattails", "goudron-props", [MARSH_PROP.cattails, MARSH_PROP.cattails + 1], 2, -1],
     ["goudron-pump", "goudron-pump", [0, 1, 2, 3, 2, 1], 3, -1],
     ["goudron-puddle-rise", "goudron-puddle", [0, 1, 2, 1, 2], 6, -1],
     ["goudron-puddle", "goudron-puddle", [3, 4], 2, -1],
-    ["rain-cloud", "rain-cloud", [1, 2], 8, -1],
     // Pétrole monsters (src/faille/enemies/petrole.ts)
     ["cracheur-move", "cracheur", [0, 1, 2, 3], 8, -1],
     ["cracheur-spit", "cracheur", [4, 5, 5, 6, 7], 10, 0],
@@ -1024,7 +1005,6 @@ export const GOUDRON: LevelTerritoryDef = {
     second: "cracheur",
     mini: "grosseFlaque",
     champion: "grandGluant",
-    previous: [],
   },
   createTrap: createPuddleTrap,
   prison: { build: tarCage },

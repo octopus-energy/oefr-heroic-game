@@ -18,8 +18,7 @@ export interface EnemyDef {
   tint?: number;
   hp: number;
   speed: number;
-  /** "defence": the nearest ivy turret, else the Graine. */
-  target: "seed" | "player" | "defence";
+  target: "seed" | "player";
   body: [w: number, h: number, ox: number, oy: number];
   /** Blob shadow width and the offset from the sprite centre to its feet. */
   shadow: [w: number, oy: number];
@@ -70,11 +69,11 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   detour = new Phaser.Math.Vector2();
   knockUntil = 0;
   knock = new Phaser.Math.Vector2();
-  /** Held in place (Filet des Marées, Tiède's hole...) until then. */
+  /** Held in place by Tiède's hole until then. */
   frozenUntil = 0;
   /** Blinded by light (Sol's Éclat solaire): wanders instead of chasing. */
   dazzledUntil = 0;
-  /** Speed multiplier set by tools or traps for this frame. */
+  /** Speed multiplier for this frame. */
   speedScale = 1;
   /** Free per-enemy numbers for the family code (timers, phases...). */
   readonly vars: Record<string, number> = {};

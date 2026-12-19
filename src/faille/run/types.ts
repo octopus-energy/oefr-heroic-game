@@ -7,7 +7,6 @@ import type { CompanionId, TerritoryId } from "../../territories";
 import type { EnemyKind } from "../enemies";
 import type { Faille, WaveSpec } from "../types";
 import type { MinimapView } from "../../scenes/hud/minimap";
-import type { Captive } from "./prison";
 
 // How a run unfolds inside the Game scene: the 3 waves of one arena (WaveRun),
 // or a level of rooms and corridors. The flow decides when monsters come and
@@ -25,19 +24,20 @@ export interface RunHost {
   rising(): number;
   /** A pickup lands near (x, y), as monsters drop them. */
   drop(x: number, y: number, kind: PickupKind): void;
-  showChoice(title: string, options: string[], pick: (i: number) => void): void;
-  hideChoice(): void;
-  /** Bank `share` of the loot and go to the Sanctuary. */
-  goHome(share: number): void;
+  showCheckpoint(text: string): void;
   /** The territory is freed: save, fanfare, back to the Sanctuary. */
   liberate(): void;
   sfx(key: SfxKey, opts?: SfxOpts): void;
   /** A still sprite of the companion standing at (x, y), lit and shadowed: the Prison's captive. */
   holdCaptive(id: CompanionId, x: number, y: number): Phaser.GameObjects.Sprite;
-  /** The captive joins at (x, y) with the join tweens and sounds, and is saved for good. */
+  /** Unlock the captive permanently; it joins at (x, y) if Constantine is alone. */
   rescue(id: CompanionId, x: number, y: number): void;
   /** The Cœur's Graine leaves its cage: it can be hurt and healed, its life bar shows. */
   openGraine(): void;
+  /** Sets the Graine's rooting radiance from 0 (just freed, dim) to 1 (full light, roots regrown). */
+  setGraineLight(progress: number): void;
+  /** Purifies every remaining monster and clears enemy shots when the Graine reaches full light. */
+  banishEnemies(): void;
 }
 
 export interface RunFlow {
@@ -50,21 +50,20 @@ export interface RunFlow {
   readonly trapLevel: number;
   /** Elite share and reinforced flag of the current fight, for addEnemy. */
   readonly spec: WaveSpec | null;
-  /** Floor of the current room: spawn points, the trap, sheltering companions. */
+  /** Floor of the current room: spawn points and the trap. */
   readonly area: Phaser.Geom.Rectangle;
   /** Whether the trap runs right now (a fight is on). */
   readonly trapActive: boolean;
   /** HUD line: e.g. "Vague 2/3", or the room's name. */
   readonly label: string;
+  /** Fraction of the reinforcement timer left in Combat and Élite rooms. */
+  readonly countdown?: number | null;
   /** The rooms the HUD map shows (visited and their neighbours), or null for a single arena. */
   minimap(): MinimapView | null;
   start(): void;
   update(time: number, delta: number): void;
   /** Admin N. */
   skip(): void;
-  /** ENTER / ESC on a choice. */
-  choose(goOn: boolean): void;
-  readonly choosing: boolean;
-  /** The Prison's captive while it is held, for its life bar. */
-  readonly captive?: Captive | null;
+  /** Leaving here banks the full loot, independently of the HUD notification. */
+  readonly atCheckpoint: boolean;
 }

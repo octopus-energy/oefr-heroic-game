@@ -1,5 +1,12 @@
 import Phaser from "phaser";
-import { GRISOU_KEEP, MINE_EVENTS, MINE_RAILS, type MineRail } from "../arenas/cendres";
+import {
+  crossingRails,
+  GRISOU_KEEP,
+  MINE_EVENTS,
+  mineRails,
+  type MineRail,
+} from "../arenas/cendres";
+import { fireFits, warnFire } from "../arenas/fire";
 import type { Enemy, EnemyDef } from "../enemy";
 import type { Faille, GroundZone } from "../types";
 import { fan } from "./common";
@@ -78,8 +85,9 @@ const EMBER_GLOW = 0xff7a2a;
 let fires: GroundZone[] = [];
 let fireScene: Phaser.Scene | null = null;
 
-/** A patch of fire burning Constantine and the companions who step in. */
+/** A patch of fire burning Constantine on contact. */
 export function addFire(f: Faille, x: number, y: number, r: number, ms: number): void {
+  if (!fireFits(f.zones, x, y, r)) return;
   if (fireScene !== f.scene) {
     fireScene = f.scene;
     fires = [];
@@ -171,18 +179,6 @@ function blind(f: Faille, ms: number): void {
   const d = f.reduceEffects ? ms * 0.6 : ms;
   s.until = Math.max(s.until, f.time.now + d);
   f.setStatus("aveugle", "Aveuglé");
-}
-
-/** The Souffle-Vent blows the soot away within `r` of (x, y), and out of Constantine's eyes. */
-export function clearSoot(f: Faille, x: number, y: number, r: number): void {
-  for (const z of f.zones.slice())
-    if (z.kind === "soot" && Phaser.Math.Distance.Between(z.x, z.y, x, y) < r + z.rx) {
-      f.fx.puffs.explode(4, z.x, z.y);
-      f.removeZone(z);
-    }
-  const s = sootOf(f);
-  if (s.until > f.time.now && Phaser.Math.Distance.Between(f.player.x, f.player.y, x, y) < r)
-    s.until = f.time.now + 1;
 }
 
 function sootCloud(f: Faille, x: number, y: number): void {
@@ -388,15 +384,8 @@ const escarbille: EnemyDef = {
 
 /** The rails it rides: the mine's, or two straight lines across any other room. */
 function railsFor(f: Faille): MineRail[] {
-  if (f.territory.id === "cendres") return MINE_RAILS;
-  const b = f.arena.floor;
-  return [b.top + 50, b.bottom - 40].map((y) => ({
-    ax: b.left + 20,
-    ay: y,
-    bx: b.right - 20,
-    by: y,
-    horizontal: true,
-  }));
+  if (f.territory.id === "cendres") return mineRails(f.arena.floor);
+  return crossingRails(f.arena.floor);
 }
 
 function wagonRun(e: Enemy, f: Faille, time: number): void {
@@ -546,18 +535,10 @@ const wagonnet: EnemyDef = {
 /** Embers fall from the roof where the floor glows, and light fires; some hatch as Escarbilles. */
 function emberRain(f: Faille, e: Enemy): void {
   const p = f.player;
-  const s = f.objective().add({ x: 0, y: -20 }); // the Graine's centre
-  const b = f.arena.floor;
-  const spots: [number, number][] = [[p.x, p.y + 10]];
-  for (let i = 1; i < MINEUR.rainDrops; i++) {
-    const near = i % 2 ? p : s;
-    spots.push([
-      Phaser.Math.Clamp(near.x + Phaser.Math.Between(-90, 90), b.left + 12, b.right - 12),
-      Phaser.Math.Clamp(near.y + 20 + Phaser.Math.Between(-60, 60), b.top + 12, b.bottom - 8),
-    ]);
-  }
-  spots.forEach(([x, y], i) => {
-    f.telegraph({ x, y, r: 16 }, 1000, 0xff7a2a);
+  for (let i = 0; i < MINEUR.rainDrops; i++) {
+    const warning = warnFire(f, 16, 10, 1000);
+    if (!warning) break;
+    const { x, y } = warning;
     const ember = f.scene.add
       .sprite(x, y - 220, "cendres-ember")
       .play("cendres-ember")
@@ -572,6 +553,7 @@ function emberRain(f: Faille, e: Enemy): void {
       ease: "Quad.easeIn",
       onComplete: () => {
         ember.destroy();
+        f.removeZone(warning);
         f.fx.sparks.explode(5, x, y);
         addFire(f, x, y, 15, 3600);
         if (Phaser.Math.Distance.Between(x, y, p.x, p.y + 10) < 18) f.hurtPlayer(1, { x, y });
@@ -579,7 +561,7 @@ function emberRain(f: Faille, e: Enemy): void {
           f.addEnemy("escarbille", x, y - 8, { rise: true });
       },
     });
-  });
+  }
 }
 
 const mineur: EnemyDef = {

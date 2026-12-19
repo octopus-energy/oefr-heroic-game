@@ -2,8 +2,10 @@ import Phaser from "phaser";
 import { isWebGL, lit } from "../../fx/render";
 import { TILE_SIZE as T } from "../../sprites";
 import { oilGeyser, RFX, updateOil } from "../enemies/huile";
-import type { Arena, Faille, ArenaTerritoryDef, Trap } from "../types";
-import { standardWave } from "../waves";
+import type { LevelTerritoryDef } from "../level/types";
+import { FAILLE_EVENTS, type Arena, type Faille, type Trap } from "../types";
+import { dais, edgeProp, edgeSites } from "./dressing";
+import { tarCage } from "./goudron";
 import { buildRoom } from "./room";
 
 // Port Rouillé (Huile). "Le port est plongé dans le noir": a rusty harbour at
@@ -720,29 +722,7 @@ export function buildRouilleArena(scene: Phaser.Scene): Arena {
 
   // greasy fog over the docks, thicker as the trap gets stronger
   const state: Harbour = { water, waterRects, fogLevel: 0.25, drains, gulls };
-  harbour = state;
-  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-    if (harbour === state) harbour = null;
-  });
-  if (webgl)
-    scene.add
-      .shader(
-        {
-          name: "GreasyFog",
-          fragmentSource: FOG_FRAG,
-          initialUniforms: { uSize: [W, H] },
-          setupUniforms: (set: SetUniform) => {
-            set("uTime", scene.game.loop.getDuration());
-            set("uAlpha", 0.14 + state.fogLevel * 0.26);
-          },
-        },
-        0,
-        0,
-        W,
-        H,
-      )
-      .setOrigin(0)
-      .setDepth(8_800);
+  harbourSky(scene, W, H, webgl, state);
 
   // rust holes in the walls let the Faille's glow through
   if (webgl)
@@ -799,6 +779,9 @@ function createTrap(f: Faille): Trap {
   const scene = f.scene;
   if (h) scene.physics.add.collider(f.player, h.water);
   let next = f.time.now + 5000;
+  f.bus.on(FAILLE_EVENTS.ROOM, () => {
+    next = f.time.now + 5000;
+  });
 
   return {
     update(time) {
@@ -865,10 +848,36 @@ function createTrap(f: Faille): Trap {
   };
 }
 
-export const ROUILLE: ArenaTerritoryDef = {
-  kind: "arena",
-  ambient: 0x5a5c80,
-  camera: { bloom: 0.5, vignette: 0.45 },
+function harbourSky(scene: Phaser.Scene, w: number, h: number, webgl: boolean, state: Harbour) {
+  harbour = state;
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+    if (harbour === state) harbour = null;
+  });
+  if (webgl)
+    scene.add
+      .shader(
+        {
+          name: "GreasyFog",
+          fragmentSource: FOG_FRAG,
+          initialUniforms: { uSize: [w, h] },
+          setupUniforms: (set: SetUniform) => {
+            set("uTime", scene.game.loop.getDuration());
+            set("uAlpha", 0.14 + state.fogLevel * 0.26);
+          },
+        },
+        0,
+        0,
+        w,
+        h,
+      )
+      .setOrigin(0)
+      .setDepth(8_800);
+}
+
+export const ROUILLE: LevelTerritoryDef = {
+  kind: "level",
+  ambient: 0x8488ab,
+  camera: { bloom: 0.5, vignette: 0.26 },
   anims: [
     ["rouilleux-move", "rouilleux", [0, 1, 2, 3], 8, -1],
     // aim, boom (the shell leaves), smoke, recover
@@ -894,17 +903,90 @@ export const ROUILLE: ArenaTerritoryDef = {
     ["rouille-gull-idle", "rouille-gull", [0, 0, 1, 0, 0, 0], 2, -1],
     ["rouille-gull-fly", "rouille-gull", [2, 3], 8, -1],
     ["rouille-geyser", "rouille-geyser", [1, 2, 2, 3, 4], 12, 0],
-    ["rouille-wrap", "rouille-wrap", [0, 1], 6, -1],
     ["rouille-wave", "rouille-wave", [0, 1], 8, -1],
   ],
-  buildArena: buildRouilleArena,
+  voidColor: 0x0a0c21,
+  floorSheet: "rouille-floor",
+  floorFrames: FLOOR_FRAMES,
+  wallSheet: "rouille-walls",
+  prison: { build: tarCage },
+  sky(scene, w, h, webgl) {
+    harbourSky(scene, w, h, webgl, {
+      water: scene.physics.add.staticGroup(),
+      waterRects: [],
+      fogLevel: 0.25,
+      drains: [],
+      gulls: [],
+    });
+  },
+  pieces: [
+    dais("rouille-dais"),
+    {
+      id: "basin",
+      roles: ["combat", "elite", "coeur"],
+      required: ["coeur"],
+      max: 4,
+      stamp: [".....", ".~~~.", ".~~~.", "....."],
+      build(scene, at) {
+        if (!harbour) throw new Error("Missing harbour");
+        const rc = new Phaser.Geom.Rectangle(at.x + T, at.y + T, 3 * T, 2 * T);
+        harbour.waterRects.push(rc);
+        harbour.water.add(scene.add.zone(rc.centerX, rc.centerY + 6, rc.width, rc.height - 4));
+        for (let c = 0; c < 3; c++) {
+          const x = rc.left + c * T;
+          for (let r = 0; r < 2; r++)
+            scene.add
+              .image(x, rc.top + r * T, "rouille-floor", RTILE.water + ((r + c) % 2))
+              .setOrigin(0)
+              .setDepth(0.5);
+          lit(
+            scene.add
+              .image(x, rc.top, "rouille-quay", RQUAY.face + c)
+              .setOrigin(0)
+              .setDepth(0.7),
+          );
+          lit(
+            scene.add.image(x, rc.bottom, "rouille-floor", RTILE.plank).setOrigin(0).setDepth(0.7),
+          );
+        }
+        return {};
+      },
+    },
+  ],
+  dress(scene, room, ctx) {
+    if (!harbour) throw new Error("Missing harbour");
+    const lights: Phaser.GameObjects.Light[] = [];
+    const props = [
+      RPROP.bollard,
+      RPROP.drum,
+      RPROP.crate,
+      RPROP.tyres,
+      RPROP.anchor,
+      RPROP.fishCrate,
+    ];
+    for (const [i, { x, y }] of edgeSites(room, ctx).entries()) {
+      if (i < 2) {
+        lit(
+          scene.add
+            .sprite(x, y, "rouille-lamp")
+            .setOrigin(0.5, 1)
+            .setDepth(y)
+            .play("rouille-lamp-sputter"),
+        );
+        if (ctx.webgl)
+          lights.push(scene.lights.addLight(x, y - 30, LAMP.radius, LAMP.color, LAMP.intensity));
+      } else if (i % 4 === 2) {
+        lit(scene.add.image(x, y, "rouille-floor", RTILE.drain).setDepth(1));
+        harbour.drains.push([x, y]);
+      } else edgeProp(scene, x, y, "rouille-props", ctx.rnd.pick(props));
+    }
+    return { lights };
+  },
   createTrap,
-  waves: (w) =>
-    standardWave(w, {
-      base: "rouilleux",
-      second: "pince",
-      mini: "remorqueur",
-      champion: "chaudiere",
-      previous: ["visqueux", "pouffeur", "golem"],
-    }),
+  family: {
+    base: "rouilleux",
+    second: "pince",
+    mini: "remorqueur",
+    champion: "chaudiere",
+  },
 };

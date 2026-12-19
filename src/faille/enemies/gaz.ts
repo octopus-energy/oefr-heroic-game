@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import { FX } from "../../sprites";
 import type { Enemy, EnemyDef } from "../enemy";
-import { FAILLE_EVENTS, type AnimDef, type Faille } from "../types";
+import type { AnimDef, Faille } from "../types";
 
 // Gaz, Plaines Brumeuses. The Pouffeurs, fast little clouds that swell and
 // burst; the Brumeux, mist wraiths that hide their allies in a veil; Le
@@ -40,9 +40,6 @@ const CHAIN_REACH = 46;
 
 /** Brumeux veil: radius, time between two, how long it hangs, alpha of what it hides. */
 const VEIL = { radius: 62, every: 7000, lasts: 4500, hidden: 0.15, tint: 0xb8c8c0 };
-/** Souffle-Vent reach (Mines de Cendres arm): it blows veils away around Constantine. */
-const SOUFFLE_REACH = 90;
-
 /** Le Souffleur: orbit, suction (reach, pull px/s), blow (speed, cone range, length). */
 const SOUFFLEUR_TUNING = {
   orbit: 130,
@@ -87,7 +84,7 @@ const dist = (a: { x: number; y: number }, b: { x: number; y: number }) =>
 function burst(f: Faille, x: number, y: number): void {
   const methis = f
     .companions()
-    .find((c) => c.def.id === "methis" && !c.out && dist(c, { x, y }) < BURST.methisReach);
+    .find((c) => c.def.id === "methis" && dist(c, { x, y }) < BURST.methisReach);
   if (methis) {
     // Méthis breathes the gas in and purrs: no harm done
     for (let i = 0; i < 5; i++) {
@@ -107,7 +104,6 @@ function burst(f: Faille, x: number, y: number): void {
         onComplete: () => puff.destroy(),
       });
     }
-    methis.heal(1);
     f.fx.leaves.explode(4, methis.x, methis.y - 6);
     f.flash(methis.x, methis.y, 0x8fd0ff, 70, 1.2, 300);
     return;
@@ -124,8 +120,6 @@ function burst(f: Faille, x: number, y: number): void {
   if (Phaser.Math.Distance.Between(x, y, p.x, p.y + 6) < BURST.radius) f.hurtPlayer(1, { x, y });
   const s = f.objective();
   if (Phaser.Math.Distance.Between(x, y, s.x, s.y - 8) < BURST.radius + 10) f.damageSeed(2);
-  for (const c of f.companions()) if (dist(c, { x, y }) < BURST.radius) c.hurt(1, f);
-  for (const d of f.defences()) if (dist(d, { x, y }) < BURST.radius) d.hurt(2);
 }
 
 function explode(f: Faille, e: Enemy): void {
@@ -233,7 +227,7 @@ function unveil(f: Faille, time: number, all = false): void {
     }
 }
 
-function dropVeil(f: Faille, e: Enemy, blown = false): void {
+function dropVeil(f: Faille, e: Enemy): void {
   const parts = veils.get(e);
   if (!parts) return;
   veils.delete(e);
@@ -242,16 +236,12 @@ function dropVeil(f: Faille, e: Enemy, blown = false): void {
       p.destroy();
       continue;
     }
-    const away = blown
-      ? new Phaser.Math.Vector2(p.x - f.player.x, p.y - f.player.y).normalize().scale(60)
-      : new Phaser.Math.Vector2(0, -10);
     f.scene.tweens.add({
       targets: p,
-      x: p.x + away.x,
-      y: p.y + away.y,
+      y: p.y - 10,
       alpha: 0,
       scale: p.scale * 1.3,
-      duration: blown ? 400 : 900,
+      duration: 900,
       onComplete: () => p.destroy(),
     });
   }
@@ -283,7 +273,7 @@ function raiseVeil(f: Faille, e: Enemy): void {
 
 const brumeux: EnemyDef = {
   name: "Brumeux",
-  fiche: "Ils soufflent un nuage qui cache leurs alliés. Le Souffle-Vent le disperse.",
+  fiche: "Ils soufflent un nuage qui cache leurs alliés.",
   texture: "brumeux",
   anim: "brumeux-move",
   hp: 3,
@@ -294,15 +284,7 @@ const brumeux: EnemyDef = {
   sap: 2,
   setup(e, f) {
     e.vars.nextVeil = f.time.now + Phaser.Math.Between(1800, 3200);
-    const onTool = (id: string) => {
-      if (id === "souffle" && dist(e, f.player) < SOUFFLE_REACH + VEIL.radius) {
-        dropVeil(f, e, true);
-        e.vars.nextVeil = f.time.now + VEIL.every;
-      }
-    };
-    f.bus.on(FAILLE_EVENTS.TOOL, onTool);
     e.once(Phaser.GameObjects.Events.DESTROY, () => {
-      f.bus.off(FAILLE_EVENTS.TOOL, onTool);
       dropVeil(f, e);
       if (!veils.size && live(f)) unveil(f, 0, true);
     });

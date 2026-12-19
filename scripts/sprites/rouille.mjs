@@ -1,7 +1,7 @@
 // Port Rouillé (Huile): the harbour at night (quay concrete, docks, black oily
 // water, rusty sheet-metal walls, cranes, containers, sodium lamps, the dark
 // lighthouse), the Huile family (Rouilleux, Pince rouillée, le Remorqueur, la
-// Chaudière Folle), Ondine, la Loutre des Marées, the Filet des Marées icon and
+// Chaudière Folle), Ondine, la Loutre des Marées, and
 // the oil effects of the trap.
 //
 // Exports SHEETS: type folder -> sheet key -> { img, frame, normal? }, merged
@@ -16,11 +16,11 @@ const frames = (n, draw, cols = n) => sheet(range(n).map(draw), cols);
 
 // Harbour palette, night-tinted
 const C = {
-  conc: hex("#3E3A50"),
-  concB: hex("#433E57"),
-  concLight: hex("#58526F"),
-  concDark: hex("#2A2738"),
-  concSeam: hex("#1B1927"),
+  conc: hex("#524E66"),
+  concB: hex("#59546E"),
+  concLight: hex("#706B88"),
+  concDark: hex("#3C384E"),
+  concSeam: hex("#252234"),
   plank: hex("#5C4034"),
   plankB: hex("#523829"),
   plankLight: hex("#7C5845"),
@@ -1323,17 +1323,13 @@ export function rouilleFx(i) {
       g.set(9, 8, P.sun);
       g.set(7, 7, P.white);
       break;
-    case 11: // seaweed strand
-      for (let y = 3; y < 14; y++) g.set(8 + Math.round(Math.sin(y * 0.8) * 1.5), y, C.weedLight);
-      g.set(9, 4, C.weed);
-      break;
-    default: // 12: energy pulse along the cable
+    default: // 11: energy pulse along the cable
       g.disc(8, 8, 3, withAlpha(C.sodium, 200));
       g.disc(8, 8, 1.6, P.white);
   }
   return g;
 }
-export const ROUILLE_FX_COUNT = 13;
+export const ROUILLE_FX_COUNT = 12;
 
 // Oil on the screen, 64x64 (frames 0-3 stains, 4-5 drips, 6 Ondine's foam wipe)
 export function screenSplat(i) {
@@ -1436,66 +1432,6 @@ export function slick() {
   return g;
 }
 
-// The Filet des Marées: thrown bundle, opening, spread on the ground, dissolving. 48x48
-export function net(k) {
-  const g = new Img(48, 48);
-  const r = rng(k + 31);
-  const strand = withAlpha(C.otterLight, k === 3 ? 120 : 230);
-  if (k === 0) {
-    g.disc(24, 24, 5, C.weed);
-    for (let a = 0; a < 6; a++) g.line(24, 24, 24 + Math.cos(a) * 6, 24 + Math.sin(a) * 6, strand);
-    g.set(23, 22, C.otterLight);
-  } else {
-    const rx = k === 1 ? 12 : 21;
-    const ry = k === 1 ? 9 : 13;
-    // mesh: radial lines and rings, knotted, as an ellipse on the floor
-    for (let a = 0; a < Math.PI * 2; a += Math.PI / 8)
-      g.line(24, 24, 24 + Math.cos(a) * rx, 24 + Math.sin(a) * ry, strand);
-    for (const s of [0.35, 0.68, 1])
-      for (let a = 0; a < Math.PI * 2; a += 0.04)
-        g.set(24 + Math.cos(a) * rx * s, 24 + Math.sin(a) * ry * s, strand);
-    for (let a = 0; a < Math.PI * 2; a += Math.PI / 8)
-      g.set(24 + Math.cos(a) * rx, 24 + Math.sin(a) * ry, P.white);
-    // seaweed tangled in it
-    for (let n = 0; n < (k === 3 ? 3 : 7); n++) {
-      const a = r() * Math.PI * 2;
-      const d = 0.3 + r() * 0.6;
-      const x = 24 + Math.cos(a) * rx * d;
-      const y = 24 + Math.sin(a) * ry * d;
-      g.thick(
-        x,
-        y,
-        x + 2 - r() * 4,
-        y + 3,
-        0.6,
-        k === 3 ? withAlpha(C.weedLight, 130) : C.weedLight,
-      );
-    }
-    if (k === 3)
-      for (let n = 0; n < 8; n++) g.disc(10 + r() * 28, 14 + r() * 20, 1, withAlpha(P.white, 160));
-  }
-  return g;
-}
-
-// The net wrapped around a held enemy, 32x32 (2 frames: it strains)
-export function netWrap(k) {
-  const g = new Img(32, 32);
-  const strand = withAlpha(C.otterLight, 220);
-  const s = k ? 1 : 0;
-  for (let x = 6 - s; x <= 26 + s; x += 5) g.line(x, 8, x + 4, 28, strand);
-  for (let x = 10 - s; x <= 30 + s; x += 5) g.line(x, 8, x - 4, 28, strand);
-  g.line(5, 12 + s, 27, 12 - s, strand);
-  g.line(4, 22, 28, 22 + s, strand);
-  for (const [x, y] of [
-    [8, 10],
-    [24, 25],
-    [14, 27],
-  ])
-    g.thick(x, y, x + 2, y + 4, 0.6, C.weedLight);
-  g.set(16, 8, P.white);
-  return g;
-}
-
 // Ondine's tidal wave crest, 32x24 (2 frames)
 export function waveCrest(k) {
   const g = new Img(32, 24);
@@ -1504,18 +1440,6 @@ export function waveCrest(k) {
   for (let x = 2; x < 30; x++) g.set(x, 9 + Math.round(Math.sin(x * 0.7 + k * 2) * 1.5), P.white);
   for (let n = 0; n < 5; n++)
     g.disc(5 + n * 6, 7 + ((n + k) % 2) * 2, 1.4, withAlpha(P.white, 220));
-  return g;
-}
-
-// Filet des Marées icon, 16x16: a knotted net with a float
-export function filetIcon() {
-  const g = new Img(16, 16);
-  for (let x = 2; x <= 14; x += 4) g.line(x, 3, x - 1, 13, C.otterLight);
-  for (let y = 4; y <= 13; y += 3) g.line(1, y, 14, y - 1, C.otterLight);
-  g.disc(12, 3, 2.2, P.error);
-  g.set(11, 2, P.white);
-  g.thick(3, 12, 5, 14, 0.6, C.weedLight);
-  g.outline(P.ink);
   return g;
 }
 
@@ -1560,15 +1484,10 @@ export const SHEETS = {
     "rouille-gull": { img: frames(4, gull), frame: [16, 16] },
   },
   fx: {
-    "rouille-fx": { img: frames(ROUILLE_FX_COUNT, rouilleFx, 7), frame: [16, 16] },
+    "rouille-fx": { img: frames(ROUILLE_FX_COUNT, rouilleFx, 6), frame: [16, 16] },
     "rouille-splat": { img: frames(7, screenSplat), frame: [64, 64] },
     "rouille-geyser": { img: frames(5, geyser), frame: [32, 64] },
     "rouille-slick": { img: slick(), frame: [48, 24], normal: "sprite" },
-    "rouille-net": { img: frames(4, net), frame: [48, 48] },
-    "rouille-wrap": { img: frames(2, netWrap), frame: [32, 32] },
     "rouille-wave": { img: frames(2, waveCrest), frame: [32, 24] },
-  },
-  tools: {
-    "tool-filet": { img: filetIcon(), frame: [16, 16] },
   },
 };

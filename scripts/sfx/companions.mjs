@@ -1,4 +1,4 @@
-// Constantine's six arms, and the companions' voices.
+// Shield impacts and the companions' voices.
 import {
   bell,
   bloop,
@@ -10,43 +10,12 @@ import {
   note,
   osc,
   perc,
-  pluck,
-  reverb,
-  scale,
   scatter,
   swell,
 } from "./core.mjs";
 
-// Arrosoir de Pluie: a short shower, hiss and droplets pinging.
-const arrosoir = (r) => {
-  const out = filter(noise(1.4, r, { env: swell(0.15, 0.6, 1.4) }), { cut: 4500 });
-  scale(out, 0.25);
-  for (const t of scatter(r, 40, 1.2, 0.012))
-    mix(out, bloop(1200 + r() * 1800, 2200 + r() * 2000, 0.04), t, 0.25 + r() * 0.25);
-  return reverb(out, { wet: 0.15, tail: 0.3 });
-};
-
-// Clé des Fées: ivy grows with a woody creak, then a fairy tinkle.
-const cle = (r) => {
-  const out = filter(noise(0.8, r, { env: swell(0.1, 0.2, 0.8) }), {
-    type: "bp",
-    cut: glide(300, 1500, 0.7),
-    q: 6,
-  });
-  for (const t of scatter(r, 12, 0.7, 0.03))
-    mix(
-      out,
-      filter(noise(0.01, r, { env: perc(0.0005, 0.003) }), { type: "hp", cut: 2000 }),
-      t,
-      0.5,
-    );
-  mix(out, bell(note("A6"), 0.4, 0.15), 0.7, 0.4);
-  mix(out, bell(note("E7"), 0.4, 0.15), 0.78, 0.3);
-  return reverb(out, { wet: 0.15, tail: 0.3 });
-};
-
-// Bouclier-Feuille: a soft leafy "fwump", then a shimmering chord.
-const bouclier = (r) => {
+// Méthis's Nuage douillet: a soft puff, then a shimmering chord.
+const methisShield = (r) => {
   const out = filter(noise(0.15, r, { env: perc(0.005, 0.04) }), { cut: glide(3000, 400, 0.1) });
   mix(out, osc(0.15, { freq: glide(180, 90, 0.1), env: perc(0.002, 0.05) }), 0, 0.8);
   const full = buf(0.7);
@@ -72,50 +41,9 @@ const glance = () => {
   return out;
 };
 
-// Lanterne Solaire: a warm humming beam, with a sparkly top.
-const lanterne = (r) => {
-  const sec = 1.4;
-  const env = swell(0.1, 0.4, sec);
-  const out = buf(sec);
-  for (const [f, g] of [
-    [220, 0.5],
-    [330, 0.3],
-    [440, 0.25],
-    [661, 0.1],
-  ])
-    mix(
-      out,
-      osc(sec, { freq: f, gain: (t) => 0.8 + 0.2 * Math.sin(2 * Math.PI * 5 * t), env }),
-      0,
-      g,
-    );
-  mix(out, filter(noise(sec, r, { env }), { type: "hp", cut: 6000 }), 0, 0.08);
-  return out;
-};
-
-// Souffle-Vent: a gust that rises and falls.
-const souffle = (r) => {
-  const out = filter(noise(0.8, r, { color: "pink", env: swell(0.2, 0.45, 0.8) }), {
-    type: "bp",
-    cut: (t) => (t < 0.3 ? glide(400, 1800, 0.3)(t) : glide(1800, 600, 0.5)(t - 0.3)),
-    q: 1.4,
-  });
-  return mix(out, filter(noise(0.8, r, { env: swell(0.25, 0.4, 0.8) }), { cut: 200 }), 0, 0.6);
-};
-
-// Filet des Marées: thrown with a swish and a rope twang...
-const filet = (r) => {
-  const out = filter(noise(0.3, r, { env: swell(0.05, 0.2, 0.3) }), {
-    type: "bp",
-    cut: glide(1600, 700, 0.25),
-    q: 1.5,
-  });
-  mix(out, pluck(180, 0.35, 0.1), 0.02, 0.8);
-  return out;
-};
-
-// ...and it lands in a splash.
-const splash = (r, sec = 0.6, bright = 1) => {
+const splash = (r) => {
+  const sec = 0.45;
+  const bright = 1.4;
   const out = filter(noise(sec, r, { env: perc(0.003, sec * 0.18) }), {
     cut: glide(4000 * bright, 700, sec * 0.6),
   });
@@ -200,18 +128,12 @@ const ondineChirp = () => {
 };
 
 export const SOUNDS = [
-  { key: "tool-arrosoir", level: -17, render: arrosoir },
-  { key: "tool-cle", level: -17, render: cle },
-  { key: "tool-bouclier", level: -16, render: bouclier },
+  { key: "methis-shield", level: -16, render: methisShield },
   { key: "shield-glance", level: -17, render: glance },
-  { key: "tool-lanterne", level: -18, render: lanterne },
-  { key: "tool-souffle", level: -15, render: souffle },
-  { key: "tool-filet", level: -17, render: filet },
-  { key: "filet-splash", level: -16, render: (r) => splash(r) },
   { key: "sol-bark", level: -16, render: solBark },
   { key: "methis-purr", level: -19, render: methisPurr },
   { key: "methis-meow", level: -16, render: methisMeow },
   { key: "tiede-snuffle", level: -17, render: tiedeSnuffle },
   { key: "ondine-chirp", level: -17, render: ondineChirp },
-  { key: "ondine-splash", level: -17, render: (r) => splash(r, 0.45, 1.4) },
+  { key: "ondine-splash", level: -17, render: splash },
 ];

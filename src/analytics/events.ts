@@ -27,7 +27,7 @@ export interface AnalyticsEvents {
   room_start: { level: Level; attempt: CountBucket };
   /** `attempts`: how many tries the clear took. */
   room_cleared: { level: Level; attempts: CountBucket };
-  /** A Prison room ends: the companion is freed, or lost with the cage. */
+  /** Clearing the Prison frees its companion. */
   prison_end: { companion: CompanionId; rescued: boolean };
   defeat: { level: Level; cause: DefeatCause };
   /** Back to the village: `safe` at a palier (all the loot), otherwise running away. */

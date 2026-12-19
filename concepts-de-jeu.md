@@ -281,7 +281,7 @@ Chaque champion purifié (vague 5 de son territoire) devient un compagnon : il s
 | **Tiède**, la Taupe Géothermale  | Charbon (Mineur de Cendres) | Toutes les 4 s, immobilise un ennemi 2 s et lui inflige 8 dégâts                 | Texte seulement (« chauffe les serres »)                                     |
 | **Ondine**, la Loutre des Marées | Fioul (Chaudière Folle)     | Toutes les 5 s, repousse les ennemis autour d'une cible (rayon 40, 10 dégâts)    | Pare l'Inondation (« fait tourner les Roues »)                               |
 
-- **PV en arène** : (40 + 10 × acte) × (1 + 50 % par stade). À 0 PV, le compagnon se met à l'abri et **revient 2 vagues plus tard**.
+- **Compagnons invincibles** : ils combattent sans perdre de PV ni devoir se reposer. En prison, il suffit de vaincre les gardes pour les libérer, sans limite de temps.
 - **Évolution** (Album des compagnons, avec des Friandises) :
 
 | Stade      | Coût  | Effet                                                                                       |

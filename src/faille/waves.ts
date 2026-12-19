@@ -28,15 +28,11 @@ export function standardWave(wave: number, p: FamilyPlan): WaveSpec {
   else if (w === 5 || w === 15) {
     spawns = [...repeat(p.base, Math.round(n / 3)), p.mini];
     banner = w === 15 ? "Il revient, plus fort !" : undefined;
-  } else if (w <= 9) {
-    const extra = p.previous.length ? mixed(p.previous, 1 + Math.floor((w - 6) / 2)) : [];
-    spawns = [...mixed([p.base, p.second], n - extra.length), ...extra];
   } else if (w === 10) spawns = [...repeat(p.base, Math.round(n / 3)), p.mini, p.champion];
-  else if (w <= 14) spawns = mixed([p.base, p.second], n);
-  else if (w <= 19) spawns = mixed([p.base, p.second, ...p.previous], n);
+  else if (w <= 19) spawns = mixed([p.base, p.second], n);
   // wave 20, the liberation: every monster of the territory at once, led by the
   // champion alone (the mini-boss already fell on wave 2)
-  else spawns = [...mixed([p.base, p.second, ...p.previous], n), p.champion];
+  else spawns = [...mixed([p.base, p.second], n), p.champion];
   // bosses come last, the others are shuffled in front of them
   const bosses = spawns.filter((k) => k === p.mini || k === p.champion);
   const rest = Phaser.Utils.Array.Shuffle(spawns.filter((k) => !bosses.includes(k)));

@@ -9,7 +9,7 @@ import type { RoomRole } from "../../faille/level/generate";
 const MINIMAP = {
   /** Screen pixels per tile, at most: a big level shrinks to fit `box`. */
   scale: 1,
-  /** Largest map in px, panel padding excluded: clear of the team order above it and the touch buttons. */
+  /** Largest map in px, panel padding excluded: clear of the touch buttons. */
   box: { w: 96, h: 64 },
   /** Fill of a room Constantine has been in. */
   visited: 0x5e4d7d,

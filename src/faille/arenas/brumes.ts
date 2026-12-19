@@ -3,17 +3,10 @@ import { isWebGL, lit } from "../../fx/render";
 import { FX, TILE_SIZE as T } from "../../sprites";
 import { METHIS_ANIMS } from "../companions/methis";
 import { GAZ_ANIMS } from "../enemies/gaz";
-import { BOUCLIER_ANIMS } from "../tools/bouclier";
-import { CLE_ANIMS } from "../tools/cle";
-import {
-  FAILLE_EVENTS,
-  type AnimDef,
-  type Arena,
-  type Faille,
-  type ArenaTerritoryDef,
-  type Trap,
-} from "../types";
-import { standardWave } from "../waves";
+import { FAILLE_EVENTS, type AnimDef, type Arena, type Faille, type Trap } from "../types";
+import type { LevelTerritoryDef } from "../level/types";
+import { dais, edgeProp, edgeSites } from "./dressing";
+import { tarCage } from "./goudron";
 import { buildRoom } from "./room";
 
 // Plaines Brumeuses (Gaz): the old football ground of the plains, overrun by
@@ -23,8 +16,7 @@ import { buildRoom } from "./room";
 // sickly grey-green sky for light, drifting fog banks.
 //
 // The trap: gas clouds well up from the vents and valves and drift with the
-// wind. Walking into one reverses Constantine's movement keys for 3 s. The
-// Souffle-Vent (FAILLE_EVENTS.TOOL "souffle") blows them away.
+// wind. Walking into one reverses Constantine's movement keys for 3 s.
 //
 //   # embankment (cap)   f face, 2 tiles tall   s face, 1 tile   . floor
 const MAP = [
@@ -128,7 +120,7 @@ const PYLONS: [c: number, r: number][] = [
 ];
 
 // Sickly sky: ambient colour, the diffuse light from the north-west, fog strength
-const SKY = { ambient: 0x6a7664, color: 0xcfe0b4, intensity: 0.55, offset: { x: -260, y: -320 } };
+const SKY = { ambient: 0x788470, color: 0xcfe0b4, intensity: 0.5, offset: { x: -260, y: -320 } };
 const FOG_ALPHA = 0.36;
 
 /** Offsets checked around a point for it to count as open floor. */
@@ -225,17 +217,9 @@ export function buildBrumesArena(scene: Phaser.Scene): Arena {
   const room = buildRoom(scene, {
     map: MAP,
     rnd,
-    floorSheet: "brumes-floor",
-    floorFrames: [
-      [FLOOR.grass, 30],
-      [FLOOR.grassB, 26],
-      [FLOOR.grassC, 14],
-      [FLOOR.earth, 1.6],
-      [FLOOR.cracked, 1.6],
-      [FLOOR.stain, 3],
-      [FLOOR.vent, 0.9],
-    ],
-    wallSheet: "brumes-walls",
+    floorSheet: BRUMES.floorSheet,
+    floorFrames: BRUMES.floorFrames,
+    wallSheet: BRUMES.wallSheet,
   });
   const W = room.width;
   const H = room.height;
@@ -510,8 +494,6 @@ const CLOUD = {
   formMs: 1500,
   fadeMs: 1500,
   invertMs: 3000,
-  /** Souffle-Vent reach (Mines de Cendres arm). */
-  blowReach: 90,
   tint: 0xd8f070,
 };
 
@@ -539,6 +521,14 @@ class GasTrap implements Trap {
   constructor(private readonly f: Faille) {
     const scene = f.scene;
     this.nextCloud = f.time.now + 4000;
+    f.bus.on(FAILLE_EVENTS.ROOM, () => {
+      this.nextCloud = f.time.now + 4000;
+    });
+    f.bus.on(FAILLE_EVENTS.ROOM_CLEARED, () => {
+      for (const c of this.clouds) if (!c.gone) this.remove(c);
+      this.clouds = [];
+      this.updateDaze(this.invertEnd);
+    });
     this.icon = scene.add
       .sprite(0, 0, "brumes-swirl")
       .play("brumes-swirl")
@@ -555,9 +545,6 @@ class GasTrap implements Trap {
         tint: CLOUD.tint,
       })
       .setDepth(8_590);
-    f.bus.on(FAILLE_EVENTS.TOOL, (id: string) => {
-      if (id === "souffle") this.blowAway();
-    });
   }
 
   update(time: number, delta: number): void {
@@ -601,7 +588,7 @@ class GasTrap implements Trap {
       c.ground.setAlpha(0.45 * Math.max(formed, 0.3) * fade);
       if (Math.random() < delta / 400)
         this.wisps.explode(1, c.x + Phaser.Math.Between(-c.r, c.r) * 0.6, c.y - 10);
-      if (left <= 0) this.remove(c, false);
+      if (left <= 0) this.remove(c);
 
       // inside the cloud (and once it has formed): the controls reverse
       const dx = (feetX - c.x) / c.r;
@@ -617,8 +604,9 @@ class GasTrap implements Trap {
     const f = this.f;
     const p = f.player;
     // a source away from Constantine: the gas never appears on top of him
-    const far = gasSources.filter(([x, y]) => Phaser.Math.Distance.Between(x, y, p.x, p.y) > 110);
-    const [x, y] = Phaser.Utils.Array.GetRandom(far.length ? far : gasSources) ?? [
+    const sources = gasSources.filter(([x, y]) => f.arena.floor.contains(x, y));
+    const far = sources.filter(([x, y]) => Phaser.Math.Distance.Between(x, y, p.x, p.y) > 110);
+    const [x, y] = Phaser.Utils.Array.GetRandom(far.length ? far : sources) ?? [
       f.arena.floor.centerX,
       f.arena.floor.top + 40,
     ];
@@ -655,18 +643,13 @@ class GasTrap implements Trap {
     f.fx.puffs.explode(6, x, y);
   }
 
-  private remove(c: Cloud, blown: boolean): void {
+  private remove(c: Cloud): void {
     c.gone = true;
     const f = this.f;
-    const away = new Phaser.Math.Vector2(c.x - f.player.x, c.y - f.player.y)
-      .normalize()
-      .scale(blown ? 90 : 0);
     f.scene.tweens.add({
       targets: c.parts,
-      x: `+=${away.x}`,
-      y: `+=${away.y}`,
       alpha: 0,
-      duration: blown ? 450 : 300,
+      duration: 300,
       onComplete: () => c.parts.forEach((s) => s.destroy()),
     });
     f.scene.tweens.add({
@@ -675,15 +658,6 @@ class GasTrap implements Trap {
       duration: 400,
       onComplete: () => c.ground.destroy(),
     });
-    if (blown) this.wisps.explode(8, c.x, c.y - 10);
-  }
-
-  /** Souffle-Vent: clouds around Constantine scatter downwind. */
-  private blowAway(): void {
-    const p = this.f.player;
-    for (const c of this.clouds)
-      if (!c.gone && Phaser.Math.Distance.Between(c.x, c.y, p.x, p.y) < CLOUD.blowReach + c.r * 0.5)
-        this.remove(c, true);
   }
 
   private daze(time: number): void {
@@ -725,19 +699,63 @@ class GasTrap implements Trap {
   }
 }
 
-export const BRUMES: ArenaTerritoryDef = {
-  kind: "arena",
+export const BRUMES: LevelTerritoryDef = {
+  kind: "level",
   ambient: SKY.ambient,
-  camera: { bloom: 0.3, vignette: 0.4 },
-  anims: [...BRUMES_ANIMS, ...GAZ_ANIMS, ...METHIS_ANIMS, ...CLE_ANIMS, ...BOUCLIER_ANIMS],
-  buildArena: buildBrumesArena,
+  camera: { bloom: 0.3, vignette: 0.22 },
+  anims: [...BRUMES_ANIMS, ...GAZ_ANIMS, ...METHIS_ANIMS],
+  voidColor: 0x111a18,
+  floorSheet: "brumes-floor",
+  floorFrames: [
+    [FLOOR.grass, 30],
+    [FLOOR.grassB, 26],
+    [FLOOR.grassC, 14],
+    [FLOOR.earth, 1.6],
+    [FLOOR.cracked, 1.6],
+    [FLOOR.stain, 3],
+    [FLOOR.vent, 0.9],
+  ],
+  wallSheet: "brumes-walls",
+  pieces: [dais()],
+  prison: { build: tarCage },
+  sky(scene, w, h, webgl) {
+    gasSources = [];
+    if (webgl) addPlainsFog(scene, w, h).setDepth(8_800);
+  },
+  dress(scene, room, ctx) {
+    const lights: Phaser.GameObjects.Light[] = [];
+    const props = [
+      PROP.fence,
+      PROP.fenceBroken,
+      PROP.hay,
+      PROP.bush,
+      PROP.cylinder,
+      PROP.scarecrow,
+    ];
+    edgeSites(room, ctx).forEach(({ x, y }, i) => {
+      if (i < 2) {
+        edgeProp(scene, x, y, "brumes-pipe", PIPE.burst);
+        gasSources.push([x, y]);
+        if (ctx.webgl) lights.push(scene.lights.addLight(x, y, 155, SKY.color, 0.85));
+      } else if (i % 2) {
+        edgeProp(scene, x, y, "brumes-props", ctx.rnd.pick(props));
+      } else {
+        lit(
+          scene.add
+            .sprite(x, y, "brumes-weeds")
+            .setOrigin(0.5, 0.9)
+            .setDepth(y)
+            .play(ctx.rnd.pick(["brumes-wheat", "brumes-grass"])),
+        );
+      }
+    });
+    return { lights };
+  },
   createTrap: (f) => new GasTrap(f),
-  waves: (w) =>
-    standardWave(w, {
-      base: "pouffeur",
-      second: "brumeux",
-      mini: "souffleur",
-      champion: "bulleMere",
-      previous: ["visqueux"],
-    }),
+  family: {
+    base: "pouffeur",
+    second: "brumeux",
+    mini: "souffleur",
+    champion: "bulleMere",
+  },
 };

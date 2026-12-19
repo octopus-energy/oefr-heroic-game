@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { companionHit } from "./hit";
 import type { Companion, CompanionDef } from "../companion";
 import type { Enemy } from "../enemy";
 import { inHarbourWater } from "../arenas/rouille";
@@ -7,7 +8,7 @@ import { RFX } from "../enemies/huile";
 // Ondine, la Loutre des Marées: the purified Chaudière Folle. A turquoise otter
 // with foam whiskers, drops and glints of water circling her; she collects
 // shiny pebbles. Role: Dégagement. Her water jet pushes the enemies back (the
-// Rouilleux far from the defences), she belly-slides over the water and
+// Rouilleux especially far), she belly-slides over the water and
 // bowls enemies over, and her Raz-de-marée sweeps the whole zone clear.
 // She also wipes the oil stains off the screen (enemies/huile.ts).
 
@@ -42,7 +43,6 @@ export const ONDINE: CompanionDef = {
   body: [14, 8, 9, 22],
   shadow: [18, 12],
   light: [0x3de0c8, 64, 0.6],
-  hp: 5,
   speed: 118,
   range: 58,
   every: 950,
@@ -111,9 +111,9 @@ export const ONDINE: CompanionDef = {
       const d = Phaser.Math.Distance.Between(e.x, e.y, from.x + ab.x * t, from.y + ab.y * t);
       if (d > JET.width + e.displayWidth * 0.25) continue;
       const rouilleux = e.kind === "rouilleux";
-      f.hitEnemy(e, rouilleux ? 2 : 1, dir);
+      companionHit(f, e, rouilleux ? 2 : 1, dir);
       if (!e.def.rank && e.active) {
-        // much further than a seed: she sweeps them off the defences
+        // much further than a seed
         e.knock.copy(dir).scale(rouilleux ? JET.knockRouilleux : JET.knock);
         e.knockUntil = now + JET.knockMs;
       }
@@ -158,7 +158,7 @@ export const ONDINE: CompanionDef = {
           if (dx * dx + dy * dy > r * r) continue;
           hit.add(e);
           const out = new Phaser.Math.Vector2(dx, dy).normalize();
-          f.hitEnemy(e, e.def.rank ? WAVE.bossDmg : WAVE.dmg, out);
+          companionHit(f, e, e.def.rank ? WAVE.bossDmg : WAVE.dmg, out);
           if (!e.def.rank && e.active) {
             e.knock.copy(out).scale(WAVE.push);
             e.knockUntil = now + WAVE.pushMs;
@@ -179,10 +179,8 @@ export const ONDINE: CompanionDef = {
       const a = time * 0.004 + (i * Math.PI * 2) / ORBIT.n;
       d.setPosition(c.x + Math.cos(a) * ORBIT.rx, c.y - 4 + Math.sin(a) * ORBIT.ry)
         .setDepth(c.depth + (Math.sin(a) > 0 ? 1 : -1))
-        .setVisible(!c.out)
         .setAlpha(0.6 + 0.4 * Math.sin(time * 0.01 + i));
     });
-    if (c.out) return;
     if (time < (c.vars.sprayUntil ?? 0)) {
       c.play("ondine-spray", true);
       return;
@@ -197,7 +195,7 @@ export const ONDINE: CompanionDef = {
         if (e.def.rank || (kit.bowled.get(e) ?? 0) > time) continue;
         if (Phaser.Math.Distance.BetweenPoints(e, c) > SLIDE.reach + e.displayWidth * 0.3) continue;
         kit.bowled.set(e, time + SLIDE.every);
-        f.hitEnemy(e, 1, v.clone().normalize());
+        companionHit(f, e, 1, v.clone().normalize());
         e.frozenUntil = Math.max(e.frozenUntil, time + SLIDE.topple);
         f.fx.sparks.explode(4, e.x, e.y - 6);
       }

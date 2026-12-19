@@ -15,8 +15,6 @@ import type { RunFlow, RunHost } from "./types";
 
 /** Scenario: the pause between two waves lasts only 2 seconds. */
 const WAVE_PAUSE = 2000;
-/** After "Continuer" on a palier, the next wave starts this much later. */
-const GO_ON_DELAY = 600;
 /** The first monster of a wave rises this long after its banner. */
 const FIRST_SPAWN = 300;
 /** Time between two fissures: shorter on later waves, never under the floor value. */
@@ -33,7 +31,6 @@ export class WaveRun implements RunFlow {
   private nextSpawn = 0;
   // resuming at a palier: the empty arena is not a cleared wave
   private betweenWaves = true;
-  private picking = false;
   /** ?wave=11 starts, and reports, the last wave. */
   readonly firstWave: number;
 
@@ -80,8 +77,8 @@ export class WaveRun implements RunFlow {
     return null;
   }
 
-  get choosing(): boolean {
-    return this.picking;
+  get atCheckpoint(): boolean {
+    return this.betweenWaves && this.wave > 0 && this.wave % PALIER_EVERY === 0;
   }
 
   start(): void {
@@ -93,7 +90,6 @@ export class WaveRun implements RunFlow {
     this.current = this.def.waves(this.wave);
     this.queue = [...this.current.spawns];
     this.nextSpawn = f.time.now + FIRST_SPAWN;
-    for (const c of f.companions()) c.wave(f);
     const boss = this.queue.map((k) => ENEMIES[k]).find((d) => d.rank);
     const line =
       this.wave === WAVES_PER_TERRITORY
@@ -128,23 +124,9 @@ export class WaveRun implements RunFlow {
   }
 
   skip(): void {
-    if (this.host.over || this.picking) return;
+    if (this.host.over || this.betweenWaves) return;
     this.queue = [];
     for (const e of this.host.faille.enemies()) e.destroy();
-  }
-
-  choose(goOn: boolean): void {
-    const { host } = this;
-    if (!this.picking) return;
-    this.picking = false;
-    host.hideChoice();
-    host.sfx(goOn ? "ui-confirm" : "ui-click");
-    if (goOn) {
-      host.faille.time.delayedCall(GO_ON_DELAY, () => this.start());
-      return;
-    }
-    // safe at a palier: the whole loot comes home
-    host.goHome(1);
   }
 
   /** The wave is won: an arena hazard vanishes in a puff, leaving nothing behind. */
@@ -162,18 +144,12 @@ export class WaveRun implements RunFlow {
     if (this.wave % PALIER_EVERY === 0) {
       const { save, tid } = host;
       save.palier[tid] = Math.max(save.palier[tid] ?? 0, this.wave);
-      writeSave(save);
-      this.picking = true;
+      host.showCheckpoint(tr(writeSave(save) ? "checkpoint" : "checkpointFailed"));
       host.sfx("palier");
-      host.showChoice(
-        tr("palier", { wave: this.wave }),
-        [tr("palierGoOn"), tr("palierGoHome")],
-        (i) => this.choose(i === 0),
-      );
-      return;
+    } else {
+      f.banner(tr("waveCleared", { wave: this.wave }), 1500);
+      host.sfx("wave-cleared");
     }
-    f.banner(tr("waveCleared", { wave: this.wave }), 1500);
-    host.sfx("wave-cleared");
     f.time.delayedCall(WAVE_PAUSE, () => this.start());
   }
 }

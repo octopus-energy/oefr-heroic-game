@@ -3,6 +3,20 @@
 
 import { Img, P, hex, withAlpha } from "./core.mjs";
 
+// Lance-Graines: a green seed pod launcher
+export function lanceIcon() {
+  const g = new Img(16, 16);
+  g.thick(4, 11, 11, 4, 1.6, P.leafDark);
+  g.thick(4, 11, 10, 5, 0.8, P.leaf);
+  g.disc(12, 4, 2.2, P.wood);
+  g.set(12, 3, P.woodLight);
+  g.disc(3.5, 11.5, 2, P.leafDeep);
+  g.set(13, 7, P.leafLight);
+  g.set(14, 9, P.leaf);
+  g.outline(P.ink);
+  return g;
+}
+
 // Villains are purified, not killed: sparkle burst, then a flower sprouts.
 export function purify(k) {
   const g = new Img(32, 32);

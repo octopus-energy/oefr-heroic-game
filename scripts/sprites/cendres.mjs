@@ -1,6 +1,5 @@
 // Mines de Cendres (Charbon): the arena, its trap, the Charbon family's
-// monsters and bosses, Tiède, la Taupe Géothermale, and the icons of the tools
-// unlocked here (Lanterne Solaire, Souffle-Vent).
+// monsters and bosses, and Tiède, la Taupe Géothermale.
 //
 // Exports SHEETS: type folder -> sheet key -> { img, frame, normal? }, merged
 // into the generator's table. Keys must be unique across all territories:
@@ -18,14 +17,14 @@ const frames = (n, draw, cols = n) => sheet(range(n).map(draw), cols);
 
 // Mine colours: warm charcoal rock, timber, hot iron, embers
 const C = {
-  rock: hex("#352826"),
-  rockB: hex("#3C2D2A"),
-  rockLight: hex("#5C463C"),
-  rockHi: hex("#7A5E4C"),
-  rockDark: hex("#261B1A"),
-  seam: hex("#140C0D"),
-  soot: hex("#1C1518"),
-  dirt: hex("#2B201F"),
+  rock: hex("#584641"),
+  rockB: hex("#624E48"),
+  rockLight: hex("#7E665A"),
+  rockHi: hex("#9A7D6A"),
+  rockDark: hex("#3E302E"),
+  seam: hex("#1C1214"),
+  soot: hex("#281F22"),
+  dirt: hex("#4A3B38"),
   ash: hex("#6F6264"),
   ashLight: hex("#A69792"),
   emberDeep: hex("#B8381A"),
@@ -509,11 +508,10 @@ function propFrame(i) {
   return g;
 }
 
-// Tall props, 32x64: chimneys (cold, warning glow, blasting, doused), timber shoring,
+// Tall props, 32x64: chimneys (cold, warning glow, blasting), timber shoring,
 // a hanging lantern and a mine tunnel mouth
 function chimney(g, state) {
   const hot = state === 1 || state === 2;
-  const wet = state === 3;
   // furnace base
   g.rect(4, 42, 24, 18, C.iron);
   g.rect(3, 41, 26, 3, C.ironLight);
@@ -537,14 +535,14 @@ function chimney(g, state) {
   g.rect(7, 3, 18, 1, C.ironLight);
   g.rect(9, 1, 14, 2, C.iron);
   // the fire mouth, facing south
-  const mouth = state === 2 ? C.lava : state === 1 ? P.ember : wet ? C.seam : C.soot;
+  const mouth = state === 2 ? C.lava : state === 1 ? P.ember : C.soot;
   g.ellipse(16, 53, 7, 5, P.ink);
   g.rect(9, 53, 14, 6, P.ink);
   g.ellipse(16, 53, 6, 4, mouth);
   g.rect(10, 53, 12, 5, mouth);
   if (state === 1) g.ellipse(16, 56, 4, 2, P.emberLight);
   else if (state === 2) g.ellipse(16, 55, 5, 3, P.white);
-  else if (!wet) {
+  else {
     g.set(13, 56, C.emberDeep);
     g.set(18, 57, C.emberDeep);
   }
@@ -557,21 +555,12 @@ function chimney(g, state) {
     g.line(13, 38, 12, 40, P.emberLight);
     g.rect(9, 1, 14, 2, state === 2 ? P.emberLight : P.ember);
   }
-  if (wet) {
-    // dripping and blackened: put out for now
-    g.rect(9, 1, 14, 2, P.waterDark);
-    for (const x of [8, 13, 19, 24]) {
-      g.rect(x, 42, 1, 4 + (x % 3), P.waterLight);
-      g.set(x, 46 + (x % 3), P.white);
-    }
-    g.ellipse(16, 61, 9, 2, withAlpha(P.waterDark, 200));
-  }
 }
 
 function tallFrame(i) {
   const g = new Img(32, 64);
-  if (i <= 3) chimney(g, i);
-  else if (i === 4) {
+  if (i <= 2) chimney(g, i);
+  else if (i === 3) {
     // timber shoring: two posts and a cap beam, against the face
     for (const x of [2, 24]) {
       g.rect(x, 6, 6, 58, C.beam);
@@ -585,7 +574,7 @@ function tallFrame(i) {
     for (const x of [4, 27]) g.set(x, 4, C.ironLight);
     g.rect(8, 8, 3, 3, C.beamDark);
     g.rect(21, 8, 3, 3, C.beamDark);
-  } else if (i === 5) {
+  } else if (i === 4) {
     // a hanging lantern on a chain (its flame lit, the glass glowing)
     for (let y = 0; y < 30; y += 3) {
       g.rect(15, y, 2, 2, C.ironLight);
@@ -1153,48 +1142,6 @@ function tiede(f) {
   return g;
 }
 
-// =============================================================================
-// Tool icons, 16x16
-// =============================================================================
-
-// Lanterne Solaire: a brass lantern holding a little sun
-function lanterneIcon() {
-  const g = new Img(16, 16);
-  g.ring(8, 3, 2, 1, C.brassDark);
-  g.rect(5, 4, 6, 1, C.brassDark);
-  g.rect(4, 5, 8, 8, C.brass);
-  g.rect(5, 6, 6, 6, P.sunLight);
-  g.disc(8, 9, 2, P.sun);
-  g.set(7, 8, P.white);
-  g.rect(4, 13, 8, 1, C.brassDark);
-  g.outline(P.ink);
-  for (const [x, y] of [
-    [1, 9],
-    [14, 9],
-    [2, 4],
-    [13, 4],
-  ])
-    g.set(x, y, P.sunLight);
-  return g;
-}
-
-// Souffle-Vent: a gust curling around a leaf
-function souffleIcon() {
-  const g = new Img(16, 16);
-  const wind = hex("#9FF2E4");
-  for (let t = 0; t < Math.PI * 1.6; t += 0.1) {
-    const r = 5.5 - t * 1.2;
-    g.set(8 + Math.cos(t) * r, 7 + Math.sin(t) * r, wind);
-  }
-  g.thick(1, 11, 9, 11, 0.6, wind);
-  g.thick(3, 14, 12, 14, 0.5, P.white);
-  g.thick(2, 2, 7, 2, 0.5, P.white);
-  g.ellipse(12, 10, 2.5, 1.4, P.leaf);
-  g.set(11, 9, P.leafLight);
-  g.outline(P.ink);
-  return g;
-}
-
 export const SHEETS = {
   tiles: {
     "cendres-floor": { img: frames(9, floorTile), frame: [32, 32], normal: "tile" },
@@ -1203,7 +1150,7 @@ export const SHEETS = {
   },
   props: {
     "cendres-props": { img: frames(16, propFrame, 8), frame: [32, 32], normal: "sprite" },
-    "cendres-tall": { img: frames(7, tallFrame), frame: [32, 64], normal: "sprite" },
+    "cendres-tall": { img: frames(6, tallFrame), frame: [32, 64], normal: "sprite" },
   },
   fx: {
     "cendres-fire": { img: frames(4, firePatch), frame: [24, 24] },
@@ -1221,9 +1168,5 @@ export const SHEETS = {
   },
   companions: {
     tiede: { img: frames(13, tiede, 7), frame: [32, 32], normal: "sprite" },
-  },
-  tools: {
-    "tool-lanterne": { img: lanterneIcon(), frame: [16, 16] },
-    "tool-souffle": { img: souffleIcon(), frame: [16, 16] },
   },
 };

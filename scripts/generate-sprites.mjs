@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { constantineSheet } from "./sprites/characters.mjs";
 import {
   crosshair,
+  lanceIcon,
   muzzle,
   oilShot,
   pickup,
@@ -50,7 +51,6 @@ import {
   windmill,
 } from "./sprites/village.mjs";
 import { doorsSheet, tile, TILES, villageWallsSheet, wallsSheet } from "./sprites/tiles.mjs";
-import { arrosoirIcon, lanceIcon } from "./sprites/tools.mjs";
 import { SHEETS as BRUMES } from "./sprites/brumes.mjs";
 import { SHEETS as CENDRES } from "./sprites/cendres.mjs";
 import { SHEETS as GOUDRON } from "./sprites/goudron.mjs";
@@ -158,7 +158,6 @@ const SHEETS = {
   ),
   tools: {
     "tool-lance": { img: lanceIcon(), frame: [16, 16] },
-    "tool-arrosoir": { img: arrosoirIcon(), frame: [16, 16] },
   },
 };
 

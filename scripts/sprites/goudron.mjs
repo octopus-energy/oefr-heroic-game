@@ -1,5 +1,5 @@
 // Marais de Goudron (Pétrole): the arena, its trap, the Pétrole family's new
-// monsters and bosses, Sol, le Chien Soleil, and the Arrosoir's rain cloud.
+// monsters and bosses, and Sol, le Chien Soleil.
 //
 // Exports SHEETS: type folder -> sheet key -> { img, frame, normal? }, merged
 // into the generator's table. Keys must be unique across all territories:
@@ -13,15 +13,15 @@ import { Img, P, hex, rng, sheet, withAlpha } from "./core.mjs";
 
 // Marsh colours: smoky peat, dead reeds, rotten wood
 const M = {
-  peat: hex("#2A2232"),
-  peatB: hex("#30273A"),
-  peatLight: hex("#3E3349"),
-  peatDark: hex("#1B1522"),
-  clay: hex("#4A3A4E"),
-  clayLight: hex("#5E4C5E"),
-  moss: hex("#3F5238"),
-  mossLight: hex("#62764A"),
-  mossDark: hex("#2A3828"),
+  peat: hex("#4E4757"),
+  peatB: hex("#574F61"),
+  peatLight: hex("#6C6376"),
+  peatDark: hex("#3D3646"),
+  clay: hex("#6E5F6E"),
+  clayLight: hex("#847582"),
+  moss: hex("#566B4C"),
+  mossLight: hex("#7B9260"),
+  mossDark: hex("#3E4F38"),
   reed: hex("#8C7B50"),
   reedLight: hex("#B3A066"),
   reedDark: hex("#5E5236"),
@@ -713,11 +713,6 @@ export function marshFx(i) {
       g.disc(8, 8, 1.9, P.tar);
       g.set(7, 7, P.tarLight);
       break;
-    default: // 6: rain drop for the Arrosoir
-      g.rect(7, 3, 2, 8, withAlpha(P.waterLight, 230));
-      g.set(7, 3, P.white);
-      g.rect(8, 10, 1, 1, P.water);
-      break;
   }
   return g;
 }
@@ -1127,36 +1122,6 @@ export function sol(i) {
   return g;
 }
 
-// =============================================================================
-// Arms: the Arrosoir de Pluie's little cloud (48x32): gathering, pouring x2
-// =============================================================================
-
-export function rainCloud(k) {
-  const g = new Img(48, 32);
-  const puff = k === 0 ? -1.5 : 0;
-  const base = hex("#C8E0F8");
-  const dark = hex("#7FA4D6");
-  for (const [x, y, r] of [
-    [14, 15, 7],
-    [24, 11, 9],
-    [34, 15, 7],
-    [19, 18, 6],
-    [30, 18, 6],
-  ])
-    g.disc(x, y, r + puff, base);
-  g.shade(base, P.white, dark, 2);
-  // a cheerful face: Mère Nature's little cloud
-  const blink = k === 2;
-  g.rect(20, 14, 2, blink ? 1 : 2, P.ink);
-  g.rect(27, 14, 2, blink ? 1 : 2, P.ink);
-  g.line(22, 18, 26, 18, dark);
-  g.set(18, 17, P.pinkLight);
-  g.set(30, 17, P.pinkLight);
-  g.outline(P.waterDark);
-  if (k > 0) for (let x = 12; x < 38; x += 4) g.rect(x, 25 + ((x + k * 3) % 5), 1, 3, P.waterLight);
-  return g;
-}
-
 const frames = (n, draw, cols = n) => sheet(range(n).map(draw), cols);
 
 export const SHEETS = {
@@ -1172,8 +1137,7 @@ export const SHEETS = {
     "goudron-puddle": { img: frames(5, trapPuddle), frame: [48, 24], normal: "sprite" },
   },
   fx: {
-    "goudron-fx": { img: frames(7, marshFx), frame: [16, 16] },
-    "rain-cloud": { img: frames(3, rainCloud), frame: [48, 32] },
+    "goudron-fx": { img: frames(6, marshFx), frame: [16, 16] },
   },
   enemies: {
     cracheur: { img: frames(8, cracheur, 4), frame: [32, 32], normal: "sprite" },

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { levelShape, loadSave, type Save, type UrlFlags } from "./progress";
+import {
+  isUnlocked,
+  levelShape,
+  loadSave,
+  selectedCompanion,
+  type Save,
+  type UrlFlags,
+} from "./progress";
+import { TERRITORY_ORDER } from "./territories";
 
 const noFlags: UrlFlags = {
   territory: null,
@@ -18,6 +26,37 @@ const save = (palier: Save["palier"]): Save => ({
   seve: 0,
   eclat: 0,
   seen: [],
+});
+
+it("opens one more Brèche per liberation, not per checkpoint or rescue", () => {
+  const s = save({ goudron: 2 });
+  s.companions.push("methis");
+  for (const [i, id] of TERRITORY_ORDER.entries()) {
+    expect(TERRITORY_ORDER.filter((t) => isUnlocked(s, t))).toEqual(
+      TERRITORY_ORDER.slice(0, i + 1),
+    );
+    s.liberated.push(id);
+  }
+  expect(TERRITORY_ORDER.every((t) => isUnlocked(s, t))).toBe(true);
+});
+
+describe("Sanctuary companion", () => {
+  it("starts solo, then keeps the first rescue until the player switches", () => {
+    const s = save({});
+    expect(selectedCompanion(s, false)).toBeUndefined();
+    s.companions.push("methis", "sol");
+    expect(selectedCompanion(s, false)).toBe("methis");
+    s.selectedCompanion = "sol";
+    s.companions.push("tiede");
+    expect(selectedCompanion(s, false)).toBe("sol");
+  });
+
+  it("does not grant an admin-only pick in normal play", () => {
+    const s = save({});
+    s.selectedCompanion = "ondine";
+    expect(selectedCompanion(s, true)).toBe("ondine");
+    expect(selectedCompanion(s, false)).toBeUndefined();
+  });
 });
 
 describe("levelShape", () => {

@@ -7,7 +7,7 @@ import type { Faille, GroundZone } from "../types";
 import { ring } from "./common";
 
 // Huile, Port Rouillé: les Rouilleux, leaking machines of the harbour. They
-// shell the defences with mortars, the Pinces rouillées snatch companions,
+// fire mortars, the Pinces rouillées snatch companions,
 // le Remorqueur harpoons Constantine and la Chaudière Folle boils over.
 // Also the family's oil: geysers, slippery slicks and stains on the screen.
 
@@ -26,8 +26,7 @@ export const RFX = {
   clamp: 8,
   bubble: 9,
   glint: 10,
-  weed: 11,
-  pulse: 12,
+  pulse: 11,
 } as const;
 
 /** Frames of the rouille-splat sheet: stains on the screen, drips, Ondine's wipe. */
@@ -389,14 +388,10 @@ function lob(
   });
 }
 
-/** Everything caught in a blast at (x, y): Constantine, companions, defences, the Graine. */
+/** Everything caught in a blast at (x, y): Constantine and the Graine. */
 function blast(f: Faille, x: number, y: number, r: number, dmg = 1): void {
   const p = f.player;
   if (Phaser.Math.Distance.Between(x, y, p.x, p.y + 10) < r + 4) f.hurtPlayer(dmg, { x, y });
-  for (const c of f.companions())
-    if (Phaser.Math.Distance.Between(x, y, c.x, c.y + 8) < r + 4) c.hurt(dmg, f);
-  for (const d of f.defences())
-    if (Phaser.Math.Distance.Between(x, y, d.x, d.y) < r + 8) d.hurt(dmg);
   const s = seedFoot(f);
   if (Phaser.Math.Distance.Between(x, y, s.x, s.y) < r + 12) f.damageSeed(dmg);
 }
@@ -404,15 +399,6 @@ function blast(f: Faille, x: number, y: number, r: number, dmg = 1): void {
 // -----------------------------------------------------------------------------
 // Rouilleux
 // -----------------------------------------------------------------------------
-
-/** The nearest defence, else the Graine: what a Rouilleux shells. */
-function mortarTarget(e: Enemy, f: Faille): { x: number; y: number } {
-  const ds = f.defences();
-  if (!ds.length) return seedFoot(f);
-  return ds.reduce((a, b) =>
-    Phaser.Math.Distance.BetweenPoints(a, e) < Phaser.Math.Distance.BetweenPoints(b, e) ? a : b,
-  );
-}
 
 function fireMortar(e: Enemy, f: Faille, t: { x: number; y: number }): void {
   const a = Math.random() * Math.PI * 2;
@@ -441,12 +427,12 @@ function fireMortar(e: Enemy, f: Faille, t: { x: number; y: number }): void {
 const rouilleux: EnemyDef = {
   name: "Rouilleux",
   fiche:
-    "Les Rouilleux : des machines qui suintent. Ils visent les défenses en priorité, au mortier : écarte-toi du rond orange !",
+    "Les Rouilleux : des machines qui suintent. Ils tirent au mortier : écarte-toi du rond orange !",
   texture: "rouilleux",
   anim: "rouilleux-move",
   hp: 4,
   speed: 30,
-  target: "defence",
+  target: "seed",
   body: [16, 10, 8, 20],
   shadow: [22, 13],
   sap: 2,
@@ -462,7 +448,7 @@ const rouilleux: EnemyDef = {
       e.setVelocity(0, 0);
       return true;
     }
-    const t = mortarTarget(e, f);
+    const t = seedFoot(f);
     if (Phaser.Math.Distance.BetweenPoints(e, t) > MORTAR.range) return false;
     e.setVelocity(0, 0);
     if (time > e.nextAction) {
@@ -520,7 +506,7 @@ const pince: EnemyDef = {
     const c = held.get(e);
     if (c) {
       // dragging its catch away towards the nearest side of the quay
-      if (!c.active || c.out || time > (e.vars.holdUntil ?? 0)) {
+      if (!c.active || time > (e.vars.holdUntil ?? 0)) {
         release(e, f);
         return false;
       }
@@ -531,7 +517,6 @@ const pince: EnemyDef = {
       c.setTint(0xffb0a0);
       if (time > e.nextAction) {
         e.nextAction = time + PINCE.squeeze;
-        c.hurt(1, f);
         f.fx.sparks.explode(3, c.x, c.y);
       }
       e.play("pince-grab", true);
@@ -542,7 +527,7 @@ const pince: EnemyDef = {
     let best: number = PINCE.sight;
     const taken = new Set(held.values());
     for (const k of f.companions()) {
-      if (k.out || taken.has(k)) continue;
+      if (taken.has(k)) continue;
       const d = Phaser.Math.Distance.BetweenPoints(e, k);
       if (d < best) {
         best = d;
@@ -728,7 +713,7 @@ const remorqueur: EnemyDef = {
           f.pushPlayer(pull.x, pull.y);
           // a companion crossing the cable (away from Constantine) cuts it
           const near = new Phaser.Math.Vector2(p.x, p.y).add(pull.clone().normalize().scale(24));
-          const cutter = f.companions().find((c) => !c.out && segDist(c, w, near) < 12);
+          const cutter = f.companions().find((c) => segDist(c, w, near) < 12);
           if (cutter) cutCable(e, f, tow, cutter.def.name.split(",")[0]!);
           else if (tow.hookHp - e.hp >= HARPOON.cutDmg) cutCable(e, f, tow, "Constantine");
           else if (d < 34) {

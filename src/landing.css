@@ -558,27 +558,6 @@ img.px,
   color: var(--leaf-light);
 }
 
-/* Arm icons and companion sprites, straight from the game, scaled up pixel-crisp */
-.slot-icon {
-  width: 56px;
-  height: 56px;
-  display: grid;
-  place-items: center;
-  background: var(--ink);
-  border: 2px solid var(--sun);
-  clip-path: var(--notch);
-}
-
-.slot-icon img {
-  width: 48px;
-  height: 48px;
-  image-rendering: pixelated;
-}
-
-.slot-icon .icon {
-  color: var(--pink);
-}
-
 .pet {
   display: block;
   width: 96px;

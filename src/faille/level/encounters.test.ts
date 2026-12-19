@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EnemyKind } from "../enemies";
-import { encounterFor, surgeFor, trapLevelAt, type FamilyPlan } from "./encounters";
+import { encounterFor, roomPace, surgeFor, trapLevelAt, type FamilyPlan } from "./encounters";
 import type { Rng } from "./generate";
 import { RUN } from "./tuning";
 
@@ -11,9 +11,7 @@ const PLAN: FamilyPlan = {
   second: kind("cracheur"),
   mini: kind("grosseFlaque"),
   champion: kind("grandGluant"),
-  previous: [],
 };
-const WITH_PREVIOUS: FamilyPlan = { ...PLAN, previous: [kind("chauveSouris")] };
 const AVG = RUN.encounter.avgFloorTiles;
 
 /** mulberry32, as in generate.test.ts. */
@@ -40,24 +38,31 @@ describe("encounters", () => {
     expect(encounterFor("combat", 2, AVG, PLAN, rng()).spawns).toContain(PLAN.second);
   });
 
-  it("adds reinforcements from previous families at depth 3+", () => {
-    const prev = WITH_PREVIOUS.previous[0]!;
-    expect(encounterFor("combat", 2, AVG, WITH_PREVIOUS, rng()).spawns).not.toContain(prev);
-    expect(encounterFor("combat", 3, AVG, WITH_PREVIOUS, rng()).spawns).toContain(prev);
+  it("interpolates room duration, interval and capacity from the floor area", () => {
+    expect(roomPace("combat", 48)).toEqual({ durationMs: 10000, intervalMs: 1650, cap: 3 });
+    expect(roomPace("combat", 110)).toEqual({ durationMs: 12500, intervalMs: 1575, cap: 4 });
+    expect(roomPace("combat", 352)).toEqual({ durationMs: 20000, intervalMs: 1200, cap: 8 });
+    expect(roomPace("elite", 175)).toEqual({ durationMs: 25000, intervalMs: 1800, cap: 5 });
   });
 
-  it("sizes fights to the room", () => {
-    const avg = encounterFor("combat", 2, AVG, PLAN, rng()).spawns.length;
-    const big = encounterFor("combat", 2, AVG * 2, PLAN, rng()).spawns.length;
+  it("sends at least eight prison guards and scales the queue with floor area", () => {
+    const smallFloor = RUN.floor.min[0] * RUN.floor.min[1];
+    const largeFloor = RUN.floor.max[0] * RUN.floor.max[1];
+    const small = encounterFor("prison", 2, smallFloor, PLAN, rng()).spawns.length;
+    const avg = encounterFor("prison", 2, AVG, PLAN, rng()).spawns.length;
+    const big = encounterFor("prison", 2, largeFloor, PLAN, rng()).spawns.length;
+    expect(small).toBe(8);
+    expect(small).toBeLessThan(avg);
     expect(big).toBeGreaterThan(avg);
-    expect(encounterFor("combat", 9, AVG * 3, PLAN, rng()).spawns.length).toBeLessThanOrEqual(
-      RUN.encounter.max,
+    expect(avg).toBe(13);
+    expect(encounterFor("prison", 9, AVG * 3, PLAN, rng()).spawns.length).toBeLessThanOrEqual(
+      RUN.encounter.max + RUN.encounter.prisonReserves,
     );
   });
 
-  it("ends the Élite with the mini-boss", () => {
+  it("opens the Élite with the mini-boss", () => {
     const s = encounterFor("elite", 4, AVG, PLAN, rng()).spawns;
-    expect(s.at(-1)).toBe(PLAN.mini);
+    expect(s[0]).toBe(PLAN.mini);
     expect(s.filter((k) => k === PLAN.mini)).toHaveLength(1);
   });
 
@@ -68,10 +73,10 @@ describe("encounters", () => {
   });
 
   it("sends a reinforced surge without the champion", () => {
-    const w = surgeFor(WITH_PREVIOUS, rng());
+    const w = surgeFor(PLAN, rng());
     expect(w.reinforced).toBe(true);
     expect(w.elite).toBe(0.1);
-    expect(w.spawns).toHaveLength(RUN.encounter.surge);
+    expect(w.spawns).toEqual(expect.arrayContaining([PLAN.base, PLAN.second]));
     expect(w.spawns).not.toContain(PLAN.champion);
     expect(w.spawns).not.toContain(PLAN.mini);
   });

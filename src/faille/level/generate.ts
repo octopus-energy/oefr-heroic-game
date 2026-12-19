@@ -77,7 +77,17 @@ export interface LevelPlan {
 }
 
 type Tuning = typeof RUN;
+type RoomShape = keyof Tuning["roomShapes"];
 type Side = DoorCell["side"];
+
+/** Size profiles each role draws from, so rooms vary noticeably across a run. */
+const ROLE_SHAPES: Record<Exclude<RoomRole, "coeur">, readonly RoomShape[]> = {
+  entree: ["small", "medium"],
+  tresor: ["small", "medium"],
+  prison: ["small", "medium", "wide", "tall"],
+  combat: ["small", "medium", "large", "wide", "tall"],
+  elite: ["medium", "large", "wide", "tall"],
+};
 
 /** Rules of the 3/4 view and of play that hold for every run (the tuning is in RUN). */
 const LAYOUT = {
@@ -300,19 +310,37 @@ function walkGrid(main: RoomRole[], sides: RoomRole[], rng: Rng): Node[] | null 
   return nodes;
 }
 
-/** Random floor sizes, grown so the room's required set pieces fit with room to walk around them. */
+/** Random floor sizes from role-matched shapes, grown so required set pieces fit with room to walk around them. */
 function sizeRooms(nodes: Node[], pieces: SetPieceSpec[], rng: Rng, t: Tuning): void {
-  const { max } = t.floor;
+  const { min: floorMin, max: floorMax } = t.floor;
   const margin = 2 * LAYOUT.doorClearance;
+  // Draw combat shapes from a shuffled bag so combat rooms in one run have distinct silhouettes.
+  let combatBag: RoomShape[] = [];
+  const nextCombatShape = (): RoomShape => {
+    if (!combatBag.length) combatBag = shuffle(rng, [...ROLE_SHAPES.combat]);
+    return combatBag.pop()!;
+  };
   for (const n of nodes) {
-    const min = n.role === "coeur" ? t.coeurFloor : t.floor.min;
-    let w = rng.between(min[0], max[0]);
-    let h = rng.between(min[1], max[1]);
+    let w: number;
+    let h: number;
+    if (n.role === "coeur") {
+      w = rng.between(t.coeurFloor[0], floorMax[0]);
+      h = rng.between(t.coeurFloor[1], floorMax[1]);
+    } else {
+      const shape = n.role === "combat" ? nextCombatShape() : pick(rng, ROLE_SHAPES[n.role]);
+      const band = t.roomShapes[shape];
+      const wMin = Math.max(floorMin[0], band.min[0]);
+      const wMax = Math.min(floorMax[0], band.max[0]);
+      const hMin = Math.max(floorMin[1], band.min[1]);
+      const hMax = Math.min(floorMax[1], band.max[1]);
+      w = rng.between(Math.min(wMin, wMax), Math.max(wMin, wMax));
+      h = rng.between(Math.min(hMin, hMax), Math.max(hMin, hMax));
+    }
     for (const p of pieces) {
       if (!p.required?.includes(n.role)) continue;
       const [pw, ph] = pieceSize(p);
-      w = Math.max(w, Math.min(max[0], pw + margin));
-      h = Math.max(h, Math.min(max[1], ph + margin));
+      w = Math.max(w, Math.min(floorMax[0], pw + margin));
+      h = Math.max(h, Math.min(floorMax[1], ph + margin));
     }
     n.size = [w + 2, h + LAYOUT.northWall + 1];
   }
